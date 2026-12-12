@@ -27,6 +27,7 @@ examples/candidates/
 # web build inputs (web/dist is committed so no Node build is needed to run)
 web/node_modules/
 web/public/banner.png
+web/public/og.png
 
 # scratch notes
 progress.md
