@@ -4,6 +4,16 @@ import Home from "./Home";
 import WaitScreen from "./WaitScreen";
 import Results from "./Results";
 
+const SYNTHETIC_STAGES = [
+  { key: "detect", label: "Finding components", sec: 0.35 },
+  { key: "segment", label: "Tracing the wires", sec: 3.2 },
+  { key: "reclassify", label: "Checking terminals", sec: 0.25 },
+  { key: "enrich", label: "Reading directions", sec: 0.3 },
+  { key: "annotate", label: "Labelling parts", sec: 0.25 },
+  { key: "nodes", label: "Connecting nodes", sec: 0.35 },
+  { key: "netlist", label: "Writing the netlist", sec: 0.3 },
+];
+
 export default function App() {
   const [view, setView] = createSignal("home"); // home | waiting | result
   const [job, setJob] = createSignal(null);
@@ -12,9 +22,11 @@ export default function App() {
   const [error, setError] = createSignal(null);
   const [busy, setBusy] = createSignal(false);
   let pollTimer = null;
+  let syntheticRun = 0;
   let objectUrl = null;
 
   const stopPolling = () => {
+    syntheticRun += 1;
     if (pollTimer) clearTimeout(pollTimer);
     pollTimer = null;
   };
@@ -58,14 +70,60 @@ export default function App() {
     }
   };
 
-  const handleStart = async (starter, previewUrl) => {
+  const runSyntheticWait = (resResult, previewUrl) => {
+    stopPolling();
+    const runId = syntheticRun;
+    const stages = SYNTHETIC_STAGES.map(({ key, label }) => ({ key, label }));
+    const expected = SYNTHETIC_STAGES.reduce((sum, s) => sum + s.sec, 0);
+    const done = {};
+    let idx = 0;
+
+    setPreview(previewUrl);
+    setJob({
+      status: "running",
+      stage: SYNTHETIC_STAGES[0].key,
+      stages_done: {},
+      stages,
+      expected,
+      models: "ready",
+    });
+    setView("waiting");
+
+    const step = () => {
+      if (runId !== syntheticRun) return;
+      const cur = SYNTHETIC_STAGES[idx];
+      done[cur.key] = cur.sec;
+      idx += 1;
+      if (idx >= SYNTHETIC_STAGES.length) {
+        showResult(resResult);
+        return;
+      }
+      setJob({
+        status: "running",
+        stage: SYNTHETIC_STAGES[idx].key,
+        stages_done: { ...done },
+        stages,
+        expected,
+        models: "ready",
+      });
+      pollTimer = setTimeout(step, SYNTHETIC_STAGES[idx].sec * 1000);
+    };
+
+    pollTimer = setTimeout(step, SYNTHETIC_STAGES[0].sec * 1000);
+  };
+
+  const handleStart = async (starter, previewUrl, { syntheticWait = false } = {}) => {
     if (busy()) return;
     setBusy(true);
     setError(null);
     try {
       const res = await starter();
       if (res.cached) {
-        showResult(res.result);
+        if (syntheticWait) {
+          runSyntheticWait(res.result, previewUrl);
+        } else {
+          showResult(res.result);
+        }
       } else {
         setPreview(previewUrl);
         setJob(res.job);
@@ -94,7 +152,7 @@ export default function App() {
     handleStart(() => api.analyzeFile(file), objectUrl);
   };
 
-  const onExample = (ex) => handleStart(() => api.analyzeExample(ex.id), ex.image);
+  const onExample = (ex) => handleStart(() => api.analyzeExample(ex.id), ex.image, { syntheticWait: true });
 
   const loadFromUrl = async () => {
     const h = new URL(window.location.href).searchParams.get("r");

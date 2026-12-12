@@ -15,46 +15,49 @@ export default function Home(props) {
 
   return (
     <div class="home">
-      <section class="hero">
-        <img src="/banner.png" alt="CircuitVision: simulate your electrical circuit diagram" width="1536" height="622" />
-      </section>
+      <div class="home-top">
+        <section class="hero">
+          <img src="/banner.png" alt="CircuitVision: simulate your electrical circuit diagram" width="1536" height="622" />
+        </section>
 
-      <section
-        class="dropzone"
-        classList={{ drag: drag(), busy: props.busy }}
-        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDrag(false);
-          props.onFile(e.dataTransfer.files?.[0]);
-        }}
-        onClick={() => input.click()}
-        role="button"
-        tabindex="0"
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.click()}
-      >
-        <input
-          ref={input}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          hidden
-          onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
-        />
-        <div class="drop-icon" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M6 30v10h36V30" />
-            <path d="M24 32V8M15 17l9-9 9 9" />
-          </svg>
-        </div>
-        <p class="drop-title">Drop a circuit image here</p>
-        <p class="drop-sub">or click to choose one, or paste it. JPG, PNG or WebP, up to 8 MB.</p>
-      </section>
+        <section
+          class="dropzone"
+          classList={{ drag: drag(), busy: props.busy }}
+          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            props.onFile(e.dataTransfer.files?.[0]);
+          }}
+          onClick={() => input.click()}
+          role="button"
+          tabindex="0"
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.click()}
+        >
+          <input
+            ref={input}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
+          />
+          <div class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 30v10h36V30" />
+              <path d="M24 32V8M15 17l9-9 9 9" />
+            </svg>
+          </div>
+          <p class="drop-title">Drop a circuit image here</p>
+          <p class="drop-sub">or click to choose one, or paste it. JPG, PNG or WebP, up to 8 MB.</p>
+          <span class="drop-cta">Choose an image</span>
+        </section>
+      </div>
 
       <section class="examples">
         <div class="section-head">
           <h2>Or try an example</h2>
-          <span class="muted">Examples open instantly.</span>
+          <span class="muted">Pre-loaded circuits (~5s).</span>
         </div>
         <Show when={!examples.loading} fallback={<div class="gallery"><div class="ex-card skeleton" /><div class="ex-card skeleton" /><div class="ex-card skeleton" /></div>}>
           <div class="gallery">
@@ -63,7 +66,7 @@ export default function Home(props) {
                 <button class="ex-card" disabled={props.busy} onClick={() => props.onExample(ex)}>
                   <div class="ex-thumb">
                     <img src={ex.image} alt={ex.title} loading="lazy" />
-                    <Show when={ex.cached}><span class="badge">instant</span></Show>
+                    <Show when={ex.cached}><span class="badge">~5s</span></Show>
                   </div>
                   <div class="ex-text">
                     <strong>{ex.title}</strong>
