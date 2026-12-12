@@ -180,7 +180,6 @@ The demo runs one analysis at a time from a queue. Everything below is set by en
 | `CV_IP_NETLIST_PER_HOUR` | `8` | Value-reading (LLM) calls per visitor per hour |
 | `CV_GLOBAL_LLM_PER_DAY` | `150` | Value-reading calls on the whole demo per day |
 | `CV_IP_SIM_PER_HOUR` | `60` | Simulations per visitor per hour |
-| `CV_PORT` | `8502` | Host port in `docker-compose.yml` (bound to 127.0.0.1) |
 | `CV_WARM_EXAMPLES` | `1` | Analyse uncached examples at start-up |
 | `CV_MOCK` | unset | `1` serves canned results without models |
 
