@@ -62,7 +62,6 @@
 - [API](#api)
 - [Project layout](#project-layout)
 - [Example circuits](#example-circuits)
-- [Legacy Streamlit app](#legacy-streamlit-app)
 - [Training code](#training-code)
 - [Acknowledgements](#acknowledgements)
 - [Citation](#citation)
@@ -123,7 +122,7 @@ The web demo at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)** i
 - **Look inside.** The results have four tabs: *Overview* (detections, component table, timings), *Nodes* (SAM 2 mask, contours, node map and other debug images), *Netlist* (valueless netlist, then **Get component values** for the final netlist) and *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it).
 - **Share.** Every result has a link; results are cached on disk by image hash, so a repeat or an example opens instantly.
 
-`src/` is the same pipeline code the original Streamlit app uses, unchanged. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as `app.py`.
+`src/` is the original pipeline code, unchanged. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as the original app.
 
 ## Run it
 
@@ -208,15 +207,14 @@ Cached results and examples don't count against the limits.
 ```
 api/            FastAPI server, queue, cache, limits, Streamlit stand-in
   server.py       routes, rate limits, job queue, disk cache
-  pipeline.py     runs src/ in app.py's step order
+  pipeline.py     runs src/ in the original app's step order
   st_shim.py      fake `streamlit` module that captures st.* output
 web/            Solid.js + Vite page (web/dist is the built page)
 src/            the CircuitVision pipeline (detection, SAM 2, nodes, netlist, SPICE)
 examples/       example gallery (examples.json + images)
 tools/          prepare_examples.py: fetch and test example candidates
 models/         configs/ is tracked; weights come from download_models.py
-app.py          the original Streamlit app (legacy)
-static/         images and figures for the README and the legacy app
+static/         images and figures for the README
 ```
 
 ## Example circuits
@@ -231,15 +229,6 @@ The gallery lives in `examples/examples.json`. Images from Wikimedia Commons are
 | Two sources, three resistors | [Superposition Example.svg](https://commons.wikimedia.org/wiki/File:Superposition_Example.svg), Ea91b3dd, CC BY-SA 3.0 |
 
 To try new candidates: add Commons file names to `CANDIDATES` in `tools/prepare_examples.py`, then run `python tools/prepare_examples.py fetch` (keeps only public-domain, CC0, CC BY and CC BY-SA files, with credit lines) and `python tools/prepare_examples.py test` (runs each through the real pipeline). Add the good ones to `examples.json`; after a restart they are analysed once and cached.
-
-## Legacy Streamlit app
-
-The original Streamlit app (`app.py`, `.streamlit/`, `packages.txt`) still works from the same image:
-
-```bash
-docker compose --profile legacy up -d web     # http://127.0.0.1:8501
-# or: uv run streamlit run app.py
-```
 
 ## Training code
 

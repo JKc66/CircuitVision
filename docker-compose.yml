@@ -1,7 +1,5 @@
 # CircuitVision demo: FastAPI + Solid.js page on 127.0.0.1:${CV_PORT:-8502}.
 #   docker compose up -d --build
-# The legacy Streamlit app is kept behind a profile:
-#   docker compose --profile legacy up -d web
 services:
   app:
     build: .
@@ -17,16 +15,4 @@ services:
     volumes:
       - ./models:/app/models:ro
       - ./cache:/app/cache
-    restart: unless-stopped
-
-  web:
-    profiles: ["legacy"]
-    image: circuitvision
-    entrypoint: ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0"]
-    ports:
-      - "127.0.0.1:8501:8501"
-    env_file:
-      - .env
-    volumes:
-      - ./models:/app/models:ro
     restart: unless-stopped

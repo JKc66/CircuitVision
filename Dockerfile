@@ -42,5 +42,4 @@ COPY . .
 EXPOSE 8000
 
 # FastAPI server + the built Solid.js page (web/dist).
-# The legacy Streamlit app runs from the same image: streamlit run app.py
 CMD ["uvicorn", "api.server:app", "--host", "0.0.0.0", "--port", "8000"]
