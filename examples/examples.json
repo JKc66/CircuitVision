@@ -1,6 +1,6 @@
 [
-  {"id": "hand-drawn-dc", "file": "hand-drawn-dc.jpg", "title": "Hand-drawn DC circuit",
-   "note": "Voltage source, two resistors and a current source, drawn on paper.", "credit": "CircuitVision team"},
-  {"id": "wheatstone-bridge", "file": "wheatstone-bridge.png", "title": "Wheatstone bridge",
-   "note": "A classic unbalanced bridge.", "credit": "CircuitVision team"}
+  {"id": "hand-drawn-dc", "file": "hand-drawn-dc.jpg", "title": "Hand-drawn DC circuit", "note": "Voltage source, two resistors and a current source, drawn on paper.", "credit": "CircuitVision team"},
+  {"id": "three-resistors-dc", "file": "three-resistors-dc.png", "title": "Battery and three resistors", "note": "One resistor in series with two in parallel.", "credit": "Guy vandegrift, CC0, via Wikimedia Commons", "source": "https://commons.wikimedia.org/wiki/File:DC_circuit_3_resistors_1_voltage_source.svg"},
+  {"id": "series-rc-ac", "file": "series-rc-ac.png", "title": "Series RC with an AC source", "note": "A resistor and a capacitor driven by an AC source.", "credit": "Pierre5018, CC BY-SA 4.0, via Wikimedia Commons", "source": "https://commons.wikimedia.org/wiki/File:AC_Source-R-C-Branches.svg"},
+  {"id": "superposition-dc", "file": "superposition-dc.png", "title": "Two sources, three resistors", "note": "Two voltage sources feeding a shared resistor, the classic superposition exercise.", "credit": "Ea91b3dd, CC BY-SA 3.0, via Wikimedia Commons", "source": "https://commons.wikimedia.org/wiki/File:Superposition_Example.svg"}
 ]
