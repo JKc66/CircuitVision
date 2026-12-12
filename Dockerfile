@@ -1,31 +1,40 @@
-FROM python:3.12-slim
+# --- build stage: compilers + uv, produces /app/.venv -------------------------
+FROM python:3.12-slim AS build
 
-# Install uv
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/
 
-WORKDIR /app
-
-# Install system dependencies first
-RUN apt-get update && apt-get install -y \
-    ngspice \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    python3-dev \
-    gcc \
-    libngspice0 \
-    libngspice0-dev \
-    libgl1 \
-    libglib2.0-0 \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-ENV SPICE_LIB=/usr/share/ngspice/scripts \
-    NGSPICE_LIBRARY_PATH=/usr/lib/libngspice.so \
-    PATH=/app/.venv/bin:$PATH
+WORKDIR /app
+ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 
-# Python dependencies from the lock file (cached unless pyproject.toml/uv.lock change)
+# Dependencies only, so code changes don't reinstall them. The uv download
+# cache lives in a BuildKit cache mount, not in the image.
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev && \
-    ln -sf "$(find /usr/lib /lib -path '*-linux-gnu/libngspice.so' -print -quit)" /usr/lib/libngspice.so
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
+
+# --- runtime stage: only what the app needs to run ---------------------------
+FROM python:3.12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ngspice \
+    libngspice0 \
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf "$(find /usr/lib /lib -path '*-linux-gnu/libngspice.so.0' -print -quit)" /usr/lib/libngspice.so
+
+WORKDIR /app
+COPY --from=build /app/.venv /app/.venv
+
+ENV PATH=/app/.venv/bin:$PATH \
+    SPICE_LIB=/usr/share/ngspice/scripts \
+    NGSPICE_LIBRARY_PATH=/usr/lib/libngspice.so \
+    PYTHONUNBUFFERED=1
 
 # App code. Model weights are not copied: mount ./models at /app/models.
 COPY . .
