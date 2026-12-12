@@ -133,21 +133,22 @@ python download_models.py          # fills models/YOLO and models/SAM2 (~1.7 GB)
 echo "OPENROUTER_API_KEY=..." > .env
 ```
 
-### Docker (recommended)
+### Run directly on the VM (systemd)
+
+Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and ngspice (`apt install ngspice libngspice0`). No container, image build or build cache.
 
 ```bash
-docker compose up -d --build       # http://127.0.0.1:8502
+uv sync --frozen                 # installs dependencies into .venv
+sudo cp deploy/circuitvision.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now circuitvision
+journalctl -u circuitvision -f
 ```
 
-The image holds the code and dependencies; `./models` is mounted read-only and results are cached in `./cache`. The first start loads the models (about 20 s) and then analyses the example circuits once, so they open instantly.
-
-### Without Docker
-
-Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and ngspice (`apt install ngspice libngspice0-dev`).
+The service reads `.env`, runs uvicorn on `127.0.0.1:8502`, restarts automatically, and caches results in `./cache`. The first start loads the models (about 20 s) and then analyses the example circuits once, so they open instantly. To run it in the foreground instead:
 
 ```bash
-uv sync
-uv run uvicorn api.server:app --host 127.0.0.1 --port 8502
+.venv/bin/uvicorn api.server:app --host 127.0.0.1 --port 8502
 ```
 
 `requirements.txt` is generated from `uv.lock` for pip users (`uv export --frozen --no-hashes --no-dev --no-emit-project`).

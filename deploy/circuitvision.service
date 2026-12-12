@@ -1,0 +1,20 @@
+[Unit]
+Description=CircuitVision FastAPI demo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/CircuitVision
+EnvironmentFile=/home/ubuntu/CircuitVision/.env
+Environment="CV_TORCH_THREADS=4"
+Environment="CV_IP_HEADER=cf-connecting-ip,x-forwarded-for"
+Environment="NGSPICE_LIBRARY_PATH=/usr/lib/libngspice.so"
+Environment="PYTHONUNBUFFERED=1"
+ExecStart=/home/ubuntu/CircuitVision/.venv/bin/uvicorn api.server:app --host 127.0.0.1 --port 8502
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
