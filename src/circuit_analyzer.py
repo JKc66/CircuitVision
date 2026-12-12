@@ -2045,7 +2045,7 @@ class CircuitAnalyzer():
             return "UNKNOWN", "UNKNOWN"
 
         prompt = None
-        model_to_use = "gemini-2.5-flash-lite-preview-06-17"
+        model_to_use = "gemini-3.5-flash-lite"
 
         if component_class_name in self.voltage_classes_names:
             prompt = """Analyze this image.

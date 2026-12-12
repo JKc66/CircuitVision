@@ -144,8 +144,8 @@ def gemini_labels(image_file):
     # Convert the image file to PIL Image format if it's a numpy array
     image_file = Image.fromarray(image_file) 
     
-    # MODEL = "gemini-2.5-flash-preview-04-17"
-    MODEL = "gemini-2.5-pro-exp-03-25"
+    # MODEL = "gemini-2.5-pro"
+    MODEL = "gemini-3.8-flash"
     
     # Generate content using the image and prompt
     response = client.models.generate_content(
@@ -217,8 +217,9 @@ def gemini_labels_openrouter(image_file):
     base64_image = base64.b64encode(buffered.getvalue()).decode('utf-8')
     
     # Using OpenRouter's model
-    # OPENROUTER_MODEL = "google/gemini-2.5-pro-preview"
-    OPENROUTER_MODEL = "google/gemini-2.5-flash-preview"
+    # OPENROUTER_MODEL = "google/gemini-2.5-pro"
+    OPENROUTER_MODEL = "google/gemini-3.8-flash"
+    print(f"Using OpenRouter model: {OPENROUTER_MODEL}")
 
     try:
         response = client.chat.completions.create(
