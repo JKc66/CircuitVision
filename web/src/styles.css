@@ -177,7 +177,7 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .notes { margin-bottom: 8px; }
 .note { font-size: 0.82rem; padding: 8px 12px; border-left: 3px solid var(--info); background: rgba(107, 199, 255, .06); margin: 8px 0; }
 .note.warning { border-color: var(--warn); background: rgba(255, 204, 77, .06); }
-.note.error { border-color: var(--error); background: rgba(255, 107, 107, .07); }
+.note.error { border-color: var(--error); background: rgba(255, 107, 107, .09); color: var(--error); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-top: 12px; overflow-x: auto; }
 .tabs button { font: inherit; font-size: 0.88rem; background: none; border: 0; color: var(--muted); padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
 .tabs button:hover { color: var(--text); }

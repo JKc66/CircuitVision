@@ -333,7 +333,7 @@ function SimTab(props) {
               <button class="link" onClick={() => setText(start())}>Reset</button>
             </Show>
           </div>
-          <Show when={hasNone()}><p class="muted small">Replace each "None" with a value to simulate.</p></Show>
+          <Show when={hasNone()}><p class="note error">Replace each "None" with a value to simulate.</p></Show>
           <Show when={err()}><p class="note error">{err()}</p></Show>
         </div>
 
