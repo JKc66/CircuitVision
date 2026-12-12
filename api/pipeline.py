@@ -84,7 +84,9 @@ def load_analyzer():
                 torch.set_num_threads(threads)
             from src.circuit_analyzer import CircuitAnalyzer
             t0 = time.time()
-            _analyzer = CircuitAnalyzer(**_model_paths(), debug=False)
+            # debug=True as in app.py: src/circuit_analyzer.py only defines some
+            # node-analysis variables on the debug path.
+            _analyzer = CircuitAnalyzer(**_model_paths(), debug=True)
             log.info("Models loaded in %.1fs", time.time() - t0)
         except Exception as e:  # keep the server up and report it
             log.exception("Model load failed")

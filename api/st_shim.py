@@ -137,6 +137,10 @@ class _ShimModule(types.ModuleType):
     cache_data = cache_resource
 
     def __getattr__(self, name):
+        # Module dunders (__file__, __path__, ...) must stay missing: inspect and
+        # torch walk sys.modules and break if they get a function back.
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(name)
         # Anything else (st.image, st.button, ...) becomes a harmless no-op.
         return lambda *a, **k: _Null()
 

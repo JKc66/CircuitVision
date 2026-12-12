@@ -499,7 +499,7 @@ if os.path.isdir(EXAMPLES_DIR):
 if os.path.isdir(WEB_DIR):
     app.mount("/assets", StaticFiles(directory=os.path.join(WEB_DIR, "assets")), name="assets")
 
-    @app.get("/{path:path}")
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"])
     def spa(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
