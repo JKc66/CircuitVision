@@ -143,10 +143,10 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .stages li { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; color: #666; transition: color .3s; }
 .stages li.active { color: var(--text); }
 .stages li.done { color: var(--muted); }
-.stage-mark { width: 12px; height: 12px; border: 1px solid #555; border-radius: 50%; position: relative; }
-.stages li.active .stage-mark { border-color: var(--primary); border-top-color: transparent; animation: spin .8s linear infinite; }
+.stage-mark { width: 14px; height: 14px; border: 2px solid #555; border-radius: 50%; position: relative; }
+.stages li.active .stage-mark { border-color: rgba(0, 255, 127, .22); border-top-color: var(--primary); border-right-color: var(--primary); animation: spin .65s linear infinite; }
 .stages li.done .stage-mark { background: var(--primary); border-color: var(--primary); }
-.stages li.done .stage-mark::after { content: ""; position: absolute; left: 3px; top: 1px; width: 3px; height: 6px; border: solid #000; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.stages li.done .stage-mark::after { content: ""; position: absolute; left: 3px; top: 0.5px; width: 4px; height: 7px; border: solid #000; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .stage-time { font-variant-numeric: tabular-nums; font-size: 0.76rem; }
 .hint { min-height: 1.4em; color: var(--primary); font-size: 0.78rem; margin: 10px 0 10px !important; }

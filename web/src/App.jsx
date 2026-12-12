@@ -5,13 +5,13 @@ import WaitScreen from "./WaitScreen";
 import Results from "./Results";
 
 const SYNTHETIC_STAGES = [
-  { key: "detect", label: "Finding components", sec: 0.35 },
-  { key: "segment", label: "Tracing the wires", sec: 3.2 },
-  { key: "reclassify", label: "Checking terminals", sec: 0.25 },
-  { key: "enrich", label: "Reading directions", sec: 0.3 },
-  { key: "annotate", label: "Labelling parts", sec: 0.25 },
-  { key: "nodes", label: "Connecting nodes", sec: 0.35 },
-  { key: "netlist", label: "Writing the netlist", sec: 0.3 },
+  { key: "detect", label: "Finding components", sec: 0.55 },
+  { key: "segment", label: "Tracing the wires", sec: 1.9 },
+  { key: "reclassify", label: "Checking terminals", sec: 0.5 },
+  { key: "enrich", label: "Reading directions", sec: 0.5 },
+  { key: "annotate", label: "Labelling parts", sec: 0.5 },
+  { key: "nodes", label: "Connecting nodes", sec: 0.55 },
+  { key: "netlist", label: "Writing the netlist", sec: 0.5 },
 ];
 
 export default function App() {
@@ -63,7 +63,7 @@ export default function App() {
         setView("home");
         return;
       }
-      pollTimer = setTimeout(() => poll(id), j.status === "queued" ? 1500 : 700);
+      pollTimer = setTimeout(() => poll(id), j.status === "queued" ? 1500 : 350);
     } catch (e) {
       setError(e.message);
       setView("home");
