@@ -19,3 +19,8 @@ static/uploads
 progress.md
 combined_output.md
 models/configs/sam2.1_hiera_l.yaml
+# new demo
+cache/
+examples/candidates/
+web/node_modules/
+web/public/banner.png

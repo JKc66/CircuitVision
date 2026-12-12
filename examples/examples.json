@@ -1,0 +1,6 @@
+[
+  {"id": "hand-drawn-dc", "file": "hand-drawn-dc.jpg", "title": "Hand-drawn DC circuit",
+   "note": "Voltage source, two resistors and a current source, drawn on paper.", "credit": "CircuitVision team"},
+  {"id": "wheatstone-bridge", "file": "wheatstone-bridge.png", "title": "Wheatstone bridge",
+   "note": "A classic unbalanced bridge.", "credit": "CircuitVision team"}
+]

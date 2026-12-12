@@ -1,0 +1,510 @@
+"""CircuitVision demo server: FastAPI API plus the built Solid.js page.
+
+Run:  uvicorn api.server:app --host 127.0.0.1 --port 8502
+"""
+import hashlib
+import json
+import logging
+import os
+import pickle
+import queue
+import re
+import threading
+import time
+import uuid
+from collections import deque, OrderedDict
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+logging.basicConfig(level=os.environ.get("CV_LOG_LEVEL", "INFO"),
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("circuitvision.server")
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE_DIR = os.environ.get("CV_CACHE_DIR", os.path.join(BASE_DIR, "cache"))
+WEB_DIR = os.path.join(BASE_DIR, "web", "dist")
+EXAMPLES_DIR = os.path.join(BASE_DIR, "examples")
+
+# Mock mode serves canned results, for working on the page without the models.
+MOCK = os.environ.get("CV_MOCK") == "1"
+if MOCK:
+    from api import mock_pipeline as pipeline
+else:
+    from api import pipeline
+
+# --- limits (all can be changed with environment variables) -----------------
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+MAX_UPLOAD_BYTES = _env_int("CV_MAX_UPLOAD_MB", 8) * 1024 * 1024
+QUEUE_MAX = _env_int("CV_QUEUE_MAX", 6)
+IP_ANALYZE_PER_HOUR = _env_int("CV_IP_ANALYZE_PER_HOUR", 8)
+IP_NETLIST_PER_HOUR = _env_int("CV_IP_NETLIST_PER_HOUR", 8)
+IP_SIM_PER_HOUR = _env_int("CV_IP_SIM_PER_HOUR", 60)
+GLOBAL_ANALYZE_PER_HOUR = _env_int("CV_GLOBAL_ANALYZE_PER_HOUR", 60)
+GLOBAL_LLM_PER_DAY = _env_int("CV_GLOBAL_LLM_PER_DAY", 150)
+# Header that holds the visitor's IP. Behind Cloudflare use cf-connecting-ip;
+# behind Caddy alone, x-forwarded-for (Caddy overwrites it by default).
+IP_HEADERS = [h.strip().lower() for h in
+              os.environ.get("CV_IP_HEADER", "cf-connecting-ip,x-forwarded-for").split(",") if h.strip()]
+
+HASH_RE = re.compile(r"^[a-f0-9]{64}$")
+IMG_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+
+
+# --- rate limiting -----------------------------------------------------------
+class Limiter:
+    """Sliding-window counters kept in memory."""
+
+    def __init__(self):
+        self._hits = {}
+        self._lock = threading.Lock()
+
+    def check(self, key, limit, window):
+        """Returns seconds to wait if over the limit, else records a hit and returns 0."""
+        now = time.time()
+        with self._lock:
+            q = self._hits.setdefault(key, deque())
+            while q and q[0] <= now - window:
+                q.popleft()
+            if len(q) >= limit:
+                return int(q[0] + window - now) + 1
+            q.append(now)
+            return 0
+
+    def undo(self, key):
+        with self._lock:
+            q = self._hits.get(key)
+            if q:
+                q.pop()
+
+limiter = Limiter()
+
+
+def client_ip(request: Request) -> str:
+    for h in IP_HEADERS:
+        v = request.headers.get(h)
+        if v:
+            return v.split(",")[0].strip()[:64]
+    return request.client.host if request.client else "unknown"
+
+
+def limit_or_429(key, limit, window, what):
+    wait = limiter.check(key, limit, window)
+    if wait:
+        mins = max(1, round(wait / 60))
+        raise HTTPException(429, detail=f"Too many {what} for now. Try again in about {mins} min.",
+                            headers={"Retry-After": str(wait)})
+
+
+# --- result cache ------------------------------------------------------------
+class Cache:
+    """Results on disk, keyed by sha256 of the image, plus a small memory LRU."""
+
+    def __init__(self, root, mem_items=32):
+        self.root = root
+        os.makedirs(root, exist_ok=True)
+        self.mem = OrderedDict()
+        self.mem_items = mem_items
+        self.lock = threading.Lock()
+
+    def _dir(self, h):
+        return os.path.join(self.root, h)
+
+    def has(self, h):
+        return os.path.exists(os.path.join(self._dir(h), "summary.json"))
+
+    def save(self, h, summary, images, state):
+        d = self._dir(h)
+        os.makedirs(d, exist_ok=True)
+        for name, png in images.items():
+            with open(os.path.join(d, f"{name}.png"), "wb") as f:
+                f.write(png)
+        with open(os.path.join(d, "state.pkl"), "wb") as f:
+            pickle.dump(state, f)
+        summary = dict(summary, images=sorted(images.keys()))
+        tmp = os.path.join(d, "summary.json.tmp")
+        with open(tmp, "w") as f:
+            json.dump(summary, f)
+        os.replace(tmp, os.path.join(d, "summary.json"))
+
+    def summary(self, h):
+        with self.lock:
+            if h in self.mem:
+                self.mem.move_to_end(h)
+                return self.mem[h]
+        p = os.path.join(self._dir(h), "summary.json")
+        if not os.path.exists(p):
+            return None
+        with open(p) as f:
+            s = json.load(f)
+        fp = os.path.join(self._dir(h), "final.json")
+        if os.path.exists(fp):
+            with open(fp) as f:
+                s["final"] = json.load(f)
+        with self.lock:
+            self.mem[h] = s
+            while len(self.mem) > self.mem_items:
+                self.mem.popitem(last=False)
+        return s
+
+    def state(self, h):
+        p = os.path.join(self._dir(h), "state.pkl")
+        if not os.path.exists(p):
+            return None
+        with open(p, "rb") as f:
+            return pickle.load(f)  # only files this server wrote
+
+    def save_final(self, h, final, state):
+        d = self._dir(h)
+        with open(os.path.join(d, "state.pkl"), "wb") as f:
+            pickle.dump(state, f)
+        with open(os.path.join(d, "final.json"), "w") as f:
+            json.dump(final, f)
+        with self.lock:
+            self.mem.pop(h, None)
+
+    def image_path(self, h, name):
+        return os.path.join(self._dir(h), f"{name}.png")
+
+cache = Cache(CACHE_DIR)
+
+
+# --- job queue -----------------------------------------------------------------
+class Job:
+    def __init__(self, h, image_bytes, label):
+        self.id = uuid.uuid4().hex
+        self.hash = h
+        self.image_bytes = image_bytes
+        self.label = label
+        self.status = "queued"
+        self.stage = None
+        self.stage_started = None
+        self.stages_done = {}
+        self.created = time.time()
+        self.started = None
+        self.finished = None
+        self.error = None
+
+jobs = {}
+jobs_by_hash = {}
+job_queue = queue.Queue()
+jobs_lock = threading.Lock()
+recent_durations = deque([26.0], maxlen=10)
+
+
+def queue_position(job):
+    with jobs_lock:
+        waiting = [j for j in jobs.values() if j.status == "queued"]
+    waiting.sort(key=lambda j: j.created)
+    return next((i for i, j in enumerate(waiting) if j.id == job.id), -1)
+
+
+def worker():
+    while True:
+        job = job_queue.get()
+        job.status = "running"
+        job.started = time.time()
+
+        def on_stage(key):
+            now = time.time()
+            if job.stage:
+                job.stages_done[job.stage] = round(now - job.stage_started, 2)
+            job.stage = key
+            job.stage_started = now
+
+        try:
+            img = pipeline.decode_image(job.image_bytes)
+            summary, images, state = pipeline.run_analysis(img, on_stage=on_stage)
+            if job.stage:
+                job.stages_done[job.stage] = round(time.time() - job.stage_started, 2)
+            summary["label"] = job.label
+            cache.save(job.hash, summary, images, state)
+            job.status = "done"
+            recent_durations.append(time.time() - job.started)
+        except Exception as e:
+            log.exception("Analysis failed")
+            job.status = "error"
+            job.error = "The analysis failed on this image. Try a clearer photo or one of the examples."
+            if os.environ.get("CV_DEBUG_ERRORS") == "1":
+                job.error += f" ({e})"
+        finally:
+            job.finished = time.time()
+            job.image_bytes = None
+            with jobs_lock:
+                jobs_by_hash.pop(job.hash, None)
+                # forget finished jobs after 30 minutes
+                cutoff = time.time() - 1800
+                for jid in [k for k, j in jobs.items() if j.finished and j.finished < cutoff]:
+                    jobs.pop(jid, None)
+            job_queue.task_done()
+
+
+# --- app ---------------------------------------------------------------------
+app = FastAPI(title="CircuitVision", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def load_examples():
+    p = os.path.join(EXAMPLES_DIR, "examples.json")
+    if not os.path.exists(p):
+        return []
+    with open(p) as f:
+        items = json.load(f)
+    out = []
+    for it in items:
+        fp = os.path.join(EXAMPLES_DIR, it["file"])
+        if not os.path.exists(fp):
+            continue
+        with open(fp, "rb") as f:
+            data = f.read()
+        it = dict(it, hash=image_hash(data))
+        out.append(it)
+    return out
+
+
+def image_hash(data: bytes) -> str:
+    return hashlib.sha256(pipeline.PIPELINE_VERSION.encode() + b"\0" + data).hexdigest()
+
+
+EXAMPLES = []
+
+
+@app.on_event("startup")
+def startup():
+    global EXAMPLES
+    EXAMPLES = load_examples()
+    threading.Thread(target=worker, daemon=True, name="pipeline-worker").start()
+    threading.Thread(target=pipeline.load_analyzer, daemon=True, name="model-loader").start()
+    if os.environ.get("CV_WARM_EXAMPLES", "1") == "1":
+        # Queue examples that have no cached result yet, so visitors get them instantly.
+        for ex in EXAMPLES:
+            if not cache.has(ex["hash"]):
+                with open(os.path.join(EXAMPLES_DIR, ex["file"]), "rb") as f:
+                    enqueue(ex["hash"], f.read(), ex["title"])
+
+
+def enqueue(h, data, label):
+    with jobs_lock:
+        existing = jobs_by_hash.get(h)
+        if existing:
+            return existing
+        job = Job(h, data, label)
+        jobs[job.id] = job
+        jobs_by_hash[h] = job
+    job_queue.put(job)
+    return job
+
+
+def result_payload(h):
+    s = cache.summary(h)
+    if s is None:
+        return None
+    s = dict(s)
+    s["hash"] = h
+    s["image_urls"] = {k: f"/api/results/{h}/img/{k}.png" for k in s.get("images", [])}
+    return s
+
+
+def job_payload(job):
+    p = {"id": job.id, "status": job.status, "hash": job.hash, "label": job.label,
+         "stage": job.stage, "stages_done": job.stages_done,
+         "stages": [{"key": k, "label": l} for k, l in pipeline.STAGES],
+         "models": pipeline.analyzer_status()}
+    if job.status == "queued":
+        pos = queue_position(job)
+        p["position"] = pos
+        avg = sum(recent_durations) / len(recent_durations)
+        p["eta"] = round(avg * (pos + 1 + (1 if _busy() else 0)))
+    if job.status == "running":
+        p["elapsed"] = round(time.time() - job.started, 1)
+        p["expected"] = round(sum(recent_durations) / len(recent_durations), 1)
+    if job.status == "done":
+        p["result"] = result_payload(job.hash)
+    if job.status == "error":
+        p["error"] = job.error
+    return p
+
+
+def _busy():
+    with jobs_lock:
+        return any(j.status == "running" for j in jobs.values())
+
+
+@app.get("/api/health")
+def health():
+    return {"models": pipeline.analyzer_status(), "queue": job_queue.qsize(), "mock": MOCK}
+
+
+@app.get("/api/examples")
+def examples():
+    return [{"id": e["id"], "title": e["title"], "note": e.get("note", ""),
+             "credit": e.get("credit", ""), "image": f"/examples/{e['file']}",
+             "cached": cache.has(e["hash"])} for e in EXAMPLES]
+
+
+@app.post("/api/analyze")
+async def analyze(request: Request, file: UploadFile | None = File(None), example_id: str | None = Form(None)):
+    ip = client_ip(request)
+    if example_id:
+        ex = next((e for e in EXAMPLES if e["id"] == example_id), None)
+        if not ex:
+            raise HTTPException(404, "Unknown example.")
+        if cache.has(ex["hash"]):
+            return {"cached": True, "result": result_payload(ex["hash"])}
+        with open(os.path.join(EXAMPLES_DIR, ex["file"]), "rb") as f:
+            data = f.read()
+        job = enqueue(ex["hash"], data, ex["title"])
+        return {"cached": False, "job": job_payload(job)}
+
+    if file is None:
+        raise HTTPException(400, "Send an image or pick an example.")
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"That image is over {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+    if len(data) < 100:
+        raise HTTPException(400, "That file is empty.")
+    try:
+        pipeline.decode_image(data)  # reject anything that isn't an image
+    except Exception:
+        raise HTTPException(415, "That file doesn't look like an image (try JPG or PNG).")
+
+    h = image_hash(data)
+    if cache.has(h):
+        return {"cached": True, "result": result_payload(h)}
+    with jobs_lock:
+        existing = jobs_by_hash.get(h)
+    if existing:
+        return {"cached": False, "job": job_payload(existing)}
+
+    if job_queue.qsize() >= QUEUE_MAX:
+        raise HTTPException(503, "The demo is busy right now. Try again in a minute, or open an example.")
+    limit_or_429(f"an:{ip}", IP_ANALYZE_PER_HOUR, 3600, "analyses from you")
+    try:
+        limit_or_429("an:global", GLOBAL_ANALYZE_PER_HOUR, 3600, "analyses on the demo")
+    except HTTPException:
+        limiter.undo(f"an:{ip}")
+        raise
+    label = os.path.basename(file.filename or "upload")[:80]
+    job = enqueue(h, data, label)
+    return {"cached": False, "job": job_payload(job)}
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str):
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(404, "That analysis has expired. Run it again.")
+    return job_payload(job)
+
+
+@app.get("/api/results/{h}")
+def get_result(h: str):
+    if not HASH_RE.match(h):
+        raise HTTPException(404)
+    r = result_payload(h)
+    if r is None:
+        raise HTTPException(404, "No result for that image yet.")
+    return r
+
+
+@app.get("/api/results/{h}/img/{name}.png")
+def get_image(h: str, name: str):
+    if not HASH_RE.match(h) or not IMG_RE.match(name):
+        raise HTTPException(404)
+    p = cache.image_path(h, name)
+    if not os.path.exists(p):
+        raise HTTPException(404)
+    return FileResponse(p, media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400, immutable"})
+
+
+final_locks = {}
+
+
+@app.post("/api/results/{h}/final")
+def final_netlist(h: str, request: Request):
+    if not HASH_RE.match(h):
+        raise HTTPException(404)
+    s = cache.summary(h)
+    if s is None:
+        raise HTTPException(404, "Analyse the image first.")
+    if s.get("final"):
+        return s["final"]
+    lock = final_locks.setdefault(h, threading.Lock())
+    with lock:  # two clicks on the same image make one model call
+        s = cache.summary(h)
+        if s.get("final"):
+            return s["final"]
+        ip = client_ip(request)
+        limit_or_429(f"llm:{ip}", IP_NETLIST_PER_HOUR, 3600, "netlist requests from you")
+        try:
+            limit_or_429("llm:global", GLOBAL_LLM_PER_DAY, 86400, "netlist requests on the demo today")
+        except HTTPException:
+            limiter.undo(f"llm:{ip}")
+            raise
+        state = cache.state(h)
+        try:
+            final, new_state = pipeline.run_final_netlist(state)
+        except Exception:
+            log.exception("Final netlist failed")
+            raise HTTPException(502, "The value reader didn't answer. Try again in a moment.")
+        cache.save_final(h, final, new_state)
+        return final
+
+
+class SimRequest(BaseModel):
+    netlist: str
+    frequency: float = 60.0
+    edited: bool = False
+
+
+sim_cache = OrderedDict()
+
+
+@app.post("/api/results/{h}/simulate")
+def simulate(h: str, body: SimRequest, request: Request):
+    if not HASH_RE.match(h):
+        raise HTTPException(404)
+    state = cache.state(h)
+    if state is None:
+        raise HTTPException(404, "Analyse the image first.")
+    freq = min(max(float(body.frequency), 0.01), 1e9)
+    key = hashlib.sha256(f"{h}|{body.netlist}|{freq}".encode()).hexdigest()
+    if key in sim_cache:
+        return sim_cache[key]
+    limit_or_429(f"sim:{client_ip(request)}", IP_SIM_PER_HOUR, 3600, "simulations from you")
+    try:
+        out = pipeline.run_simulation(state, body.netlist, freq, body.edited)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if out.get("plot"):
+        import base64
+        out["plot"] = "data:image/png;base64," + base64.b64encode(out["plot"]).decode()
+    sim_cache[key] = out
+    while len(sim_cache) > 200:
+        sim_cache.popitem(last=False)
+    return out
+
+
+# --- static files --------------------------------------------------------------
+if os.path.isdir(EXAMPLES_DIR):
+    app.mount("/examples", StaticFiles(directory=EXAMPLES_DIR), name="examples")
+
+if os.path.isdir(WEB_DIR):
+    app.mount("/assets", StaticFiles(directory=os.path.join(WEB_DIR, "assets")), name="assets")
+
+    @app.get("/{path:path}")
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        candidate = os.path.normpath(os.path.join(WEB_DIR, path))
+        if path and candidate.startswith(WEB_DIR) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+        return FileResponse(os.path.join(WEB_DIR, "index.html"),
+                            headers={"Cache-Control": "no-cache"})
