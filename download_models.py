@@ -23,15 +23,11 @@ def download_file(url, filename):
 def download_gdown(file_id, output_path):
     """Download a file from Google Drive."""
     try:
+        import gdown
         print(f"Downloading to {output_path}...")
-        subprocess.check_call([
-            sys.executable, "-m", "pip", "install", "gdown", "--upgrade", "--quiet"
-        ])
-        subprocess.check_call([
-            sys.executable, "-m", "gdown", file_id, "-O", output_path
-        ])
+        gdown.download(id=file_id, output=output_path, quiet=False)
         print(f"Downloaded {output_path} successfully.")
-    except subprocess.CalledProcessError as e:
+    except Exception as e:
         print(f"Error downloading {output_path}: {e}")
 
 def download_sam_finetuned():

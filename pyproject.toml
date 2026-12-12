@@ -1,0 +1,28 @@
+[project]
+name = "circuitvision"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "streamlit",
+    "numpy",
+    "opencv-python",
+    "Pillow",
+    "PySpice",
+    "google-genai",
+    "ultralytics",
+    "torch",
+    "torchvision",
+    "python-dotenv",
+    "scikit-learn",
+    "sam-2 @ git+https://github.com/facebookresearch/sam2.git",
+    "peft",
+    "requests",
+    "gdown",
+    "openai",
+    "groq",
+    "ruff",
+    # web server for the demo (api/)
+    "fastapi",
+    "uvicorn[standard]",
+    "python-multipart",
+]

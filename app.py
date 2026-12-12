@@ -1,5 +1,27 @@
 import streamlit as st
 import os
+import sys
+
+# Configure NgSpice environment variables for PySpice
+if sys.platform.startswith('linux'):
+    # Check for library in common locations (especially for ARM64)
+    possible_paths = [
+        '/usr/lib/aarch64-linux-gnu/libngspice.so',
+        '/usr/lib/x86_64-linux-gnu/libngspice.so',
+        '/usr/lib/libngspice.so'
+    ]
+    for path in possible_paths:
+        if os.path.exists(path):
+            os.environ['NGSPICE_LIBRARY_PATH'] = path
+            break
+    
+    # Common NgSpice script path
+    if os.path.exists('/usr/share/ngspice/scripts'):
+        os.environ['SPICE_LIB'] = '/usr/share/ngspice/scripts'
+    
+    # Try to reduce ngspice noise that causes false Command failures in PySpice
+    os.environ['NGSPICE_INPUT_BUFFER_SIZE'] = '1024'
+
 import logging
 import torch
 import multiprocessing
@@ -279,7 +301,7 @@ if analyzer is not None and st.session_state.get('circuit_analyzer_loaded_flag',
             """, unsafe_allow_html=True)
         else:
             # Fallback to the original method if base64 conversion fails
-            st.image(logo_path, use_container_width=True)
+            st.image(logo_path, width='stretch')
     with col3:
         st.markdown(f"""
         <div style="display: flex; justify-content: flex-end;">
@@ -302,7 +324,7 @@ else:
 
 
 # Main content  
-st.image(os.path.join(BASE_DIR, "static/images/sdp_banner_black.png"), use_container_width=True)
+st.image(os.path.join(BASE_DIR, "static/images/sdp_banner_black.png"), width='stretch')
 
 # File upload section
 file_upload_container = st.container()
@@ -508,7 +530,7 @@ if st.session_state.active_results['original_image'] is not None:
         
         with col1:
             st.markdown("### Original Image")
-            st.image(st.session_state.active_results['original_image'], use_container_width=True)
+            st.image(st.session_state.active_results['original_image'], width='stretch')
             
             # Show image details as a dropdown
             with st.expander("🖼️ Image Details"):
@@ -597,7 +619,7 @@ if st.session_state.active_results['original_image'] is not None:
             st.markdown("### Component Detection")
             # Display the annotated image (which is based on image_for_analysis - potentially cropped)
             if st.session_state.active_results['annotated_image'] is not None:
-                st.image(st.session_state.active_results['annotated_image'], use_container_width=True)
+                st.image(st.session_state.active_results['annotated_image'], width='stretch')
                 
                 # Show component statistics in a dropdown
                 with st.expander("Component Statistics"):
@@ -635,7 +657,7 @@ if st.session_state.active_results['original_image'] is not None:
                             st.session_state.active_results['original_image'],
                             st.session_state.active_results['bboxes_orig_coords_nms']
                         )
-                        st.image(initial_yolo_annotated_img, caption="Initial YOLO detections on original image before any cropping (except NMS)", use_container_width=True)
+                        st.image(initial_yolo_annotated_img, caption="Initial YOLO detections on original image before any cropping (except NMS)", width='stretch')
                     else:
                         st.info("Initial YOLO detection data or original image not available in session state.")
 
@@ -694,12 +716,12 @@ if st.session_state.active_results['original_image'] is not None:
             with col1:
                 st.markdown("### Contours")
                 if st.session_state.active_results['contour_image'] is not None:
-                    st.image(st.session_state.active_results['contour_image'], use_container_width=True)
+                    st.image(st.session_state.active_results['contour_image'], width='stretch')
             
             with col2:
                 st.markdown("### SAM2 Segmentation")
                 if st.session_state.active_results['sam2_output'] is not None:
-                    st.image(st.session_state.active_results['sam2_output'], use_container_width=True)
+                    st.image(st.session_state.active_results['sam2_output'], width='stretch')
             
             # Show additional debug images in a dropdown
             with st.expander("🖼️ Debug Images"):
@@ -707,18 +729,18 @@ if st.session_state.active_results['original_image'] is not None:
                 
                 with debug_col1:
                     if st.session_state.active_results['node_mask'] is not None:
-                        st.image(st.session_state.active_results['node_mask'], caption="`Emptied Mask`", use_container_width=True)
+                        st.image(st.session_state.active_results['node_mask'], caption="`Emptied Mask`", width='stretch')
                 
                 with debug_col2:
                     if st.session_state.active_results['enhanced_mask'] is not None:
-                        st.image(st.session_state.active_results['enhanced_mask'], caption="`Enhanced Mask`", use_container_width=True)
+                        st.image(st.session_state.active_results['enhanced_mask'], caption="`Enhanced Mask`", width='stretch')
                 
                 
                 if st.session_state.active_results.get('connection_points_image') is not None:
-                    st.image(st.session_state.active_results['connection_points_image'], caption="`Connection Points`", use_container_width=True)
+                    st.image(st.session_state.active_results['connection_points_image'], caption="`Connection Points`", width='stretch')
 
                 if st.session_state.active_results['node_visualization'] is not None:
-                    st.image(st.session_state.active_results['node_visualization'], caption="`Final Node Connections`", use_container_width=True)
+                    st.image(st.session_state.active_results['node_visualization'], caption="`Final Node Connections`", width='stretch')
         else:
             st.info("Node analysis results are not available. This may be because SAM2 is disabled or the analysis step failed.")
 
@@ -732,7 +754,7 @@ if st.session_state.active_results['original_image'] is not None:
             
             # Move button to the first column
             with btn_col:
-                netlist_btn = st.button("Get Final Netlist", use_container_width=True, type="primary", disabled=st.session_state.final_netlist_generated)
+                netlist_btn = st.button("Get Final Netlist", width='stretch', type="primary", disabled=st.session_state.final_netlist_generated)
             
             # Add the loader in the second column
             with loader_col:

@@ -9,12 +9,12 @@
 </p>
 
 <p align="center">
-  <em>From picture to simulation. An AI-powered app that automatically analyzes circuit diagrams and generates SPICE netlists.</em>
+  <em>From picture to simulation. CircuitVision reads a photo or drawing of an electrical circuit, writes its SPICE netlist and simulates it.</em>
 </p>
 
 <p align="center">
-    <a href="https://CircuitVision.jawadk.me" target="_blank">
-        <img src="https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?style=plastic&logo=streamlit&logoColor=white" alt="Live Demo" />
+    <a href="https://circuitvision.jawadk.me" target="_blank">
+        <img src="https://img.shields.io/badge/Live%20Demo-circuitvision.jawadk.me-00ff7f?style=plastic" alt="Live Demo" />
     </a>
     <a href="https://github.com/JKc66/CircuitVision" target="_blank">
         <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=plastic&logo=github&logoColor=white" alt="View on GitHub" />
@@ -54,32 +54,28 @@
 </table>
 </div>
 
-## 📚 Table of Contents
-- [CircuitVision 🌿](#circuitvision-)
-  - [📚 Table of Contents](#-table-of-contents)
-  - [🚀 Overview](#-overview)
-  - [✨ Key Features \& The Engineering Behind Them](#-key-features--the-engineering-behind-them)
-    - [👁️ Advanced Component Detection (Fine-Tuned YOLOv11)](#️-advanced-component-detection-fine-tuned-yolov11)
-    - [📐 Intelligent Cropping \& Precise Segmentation (YOLO + SAM 2)](#-intelligent-cropping--precise-segmentation-yolo--sam-2)
-    - [🔗 Custom-Developed Node \& Connection Analysis](#-custom-developed-node--connection-analysis)
-    - [📝 Automated \& Enriched Netlist Generation](#-automated--enriched-netlist-generation)
-    - [🖥️ Intuitive User Interface \& Rich Visualization](#️-intuitive-user-interface--rich-visualization)
-  - [📈 Our Development Journey \& Enhancements](#-our-development-journey--enhancements)
-  - [🛠️ Technology Stack](#️-technology-stack)
-  - [🛠️ Setup](#️-setup)
-    - [🐳 Using Docker (Recommended)](#-using-docker-recommended)
-  - [🚀 Usage](#-usage)
-  - [🧠 Training Code](#-training-code)
-  - [🙏 Acknowledgements](#-acknowledgements)
-  - [✒️ Citation](#️-citation)
+## Contents
 
-## 🚀 Overview
+- [Overview](#overview)
+- [How it works](#how-it-works)
+- [The demo](#the-demo)
+- [Run it](#run-it)
+- [Configuration and limits](#configuration-and-limits)
+- [API](#api)
+- [Project layout](#project-layout)
+- [Example circuits](#example-circuits)
+- [Legacy Streamlit app](#legacy-streamlit-app)
+- [Training code](#training-code)
+- [Acknowledgements](#acknowledgements)
+- [Citation](#citation)
 
-CircuitVision is an innovative application designed to bridge the gap between visual **electrical circuit** diagrams and functional simulations. It intelligently analyzes images of **electrical circuits**—whether hand-drawn, photographed, or from schematics—and transforms them into SPICE-compatible netlists, providing an easy access to the operating point parameters of the circuit. This project leverages a sophisticated pipeline of **fine-tuned and custom-adapted AI models**, including **YOLOv11** for component detection, an **adapted SAM 2 (Segment Anything Model 2)** for precise segmentation and intelligent cropping, and **Google's Gemini** for its robust OCR ability.
+## Overview
 
-Our goal is to automate the tedious process of manual circuit transcription, enabling engineers, students, and hobbyists to quickly digitize, understand, and simulate **electrical circuits** with unprecedented ease and accuracy.
+CircuitVision turns images of **electrical circuits** (hand-drawn, photographed or from schematics) into SPICE netlists and gives you the circuit's operating point. It chains **fine-tuned and custom-adapted models**: **YOLOv11** finds the components, an **adapted SAM 2 (Segment Anything Model 2)** traces the wires, custom node analysis connects them, and a **Gemini** vision model reads the component values.
 
-## ✨ Key Features & The Engineering Behind Them
+The goal is to automate the tedious manual transcription of circuits, so engineers, students and hobbyists can digitise, understand and simulate them quickly.
+
+## How it works
 
 <p align="center">
   <b>Phase 1: Component Detection</b><br>
@@ -107,128 +103,158 @@ Our goal is to automate the tedious process of manual circuit transcription, ena
     <img width="100%" src="static/Figures/Darkmode_CircuitVision2x_phase4.png" alt="Phase 4: Simulation">
   </picture>
 </p>
-<p align="center"><i>The four phases of the CircuitVision pipeline: Detection, Topology Analysis, Netlist Generation, and Simulation.</i></p>
 
-### 👁️ Advanced Component Detection (Fine-Tuned YOLOv11)
-* Utilizes a **YOLOv11 model fine-tuned specifically on electrical circuit component datasets**. This training enables robust identification of diverse **electrical components** even in complex or noisy images. **We obtained a mean average percision (mAp-50) of 0.9313, which is on bar with SOTA detection models.**
-* Employs Non-Maximum Suppression (NMS) based on confidence scores to eliminate redundant detections, ensuring a clean and precise component map.
-* Bounding boxes are re-calculated and adjusted after the initial crop to maintain coordinate accuracy relative to the new, focused region of interest.
+**Component detection (fine-tuned YOLOv11).** A YOLOv11 model fine-tuned on electrical-circuit datasets finds the components, reaching **mAP-50 of 0.9313**. Non-maximum suppression removes duplicate boxes, and boxes are re-mapped after cropping.
 
-### 📐 Intelligent Cropping & Precise Segmentation (YOLO + SAM 2)
-* **Intelligent YOLO-Based Cropping:** Before segmentation, the application performs an intelligent crop based on the collective bounding box of all components detected by YOLO. This crucial first step isolates the relevant circuit area, significantly boosting the performance and accuracy of subsequent steps by removing background noise.
-* **Precise Segmentation with SAM 2:** After cropping, a fine-tuned **Segment Anything Model 2 (SAM 2)** is applied to the focused circuit area. This generates a highly detailed binary mask of the conductive traces, which is essential for accurate node and connection analysis. Our fine-tuned SAM 2 model achieves **98.7% accuracy** on circuit segmentation from a small dataset of only 267 images. (This work will be submitted to a journal soon).
+**Cropping and segmentation (YOLO + SAM 2).** The image is first cropped to the area covered by the detected components, which removes background noise. A fine-tuned **SAM 2** then produces a binary mask of the wires; it reaches **98.7% accuracy** on circuit segmentation after training on only 267 images.
 
+**Node and connection analysis.** A custom algorithm takes the wire mask (with component areas removed) and the boxes, finds the connected traces and corners, and turns them into nodes, with fallbacks for hard images.
 
-### 🔗 Custom-Developed Node & Connection Analysis
-* Our **custom-developed node connection algorithm** leverages the SAM 2-generated binary mask (after excluding component areas) and the adjusted YOLO bounding boxes. This allows for superior precision in identifying conductive traces and connection nodes within the **electrical circuit**.
-* Features a **newly implemented pixel-based corner finding algorithm**, replacing previous methods for enhanced robustness and accuracy across diverse circuit image styles and qualities. Includes comprehensive fallback mechanisms and empty coordinate checks.
+**Netlist generation in two stages.**
+1. A *valueless* netlist is written from the detected components and how they connect.
+2. An image with each component numbered is sent to a Gemini vision model (through OpenRouter), which reads each component's type and value (10 kΩ, 100 µF, 12 V…) and cross-checks YOLO's classes. The result is filtered into a SPICE-ready netlist.
 
-### 📝 Automated & Enriched Netlist Generation
-* **Two-Stage Intelligent Process:**
-    1.  **Structural Netlist:** An initial "valueless" netlist is generated based on the detected components (from fine-tuned YOLO) and their geometric interconnections (from custom node analysis).
-    2.  **Gemini-Powered Value & Type Enrichment:** An enumerated image, clearly marking each detected component with a unique ID, is passed to the **Gemini Pro Vision model**. Gemini then performs advanced OCR and contextual understanding to accurately identify component types (Resistors, Capacitors, Voltage/Current Sources, etc.) and extract their corresponding values (e.g., 10kΩ, 100µF, 12V). This step also serves as a cross-validation for component types initially detected by YOLO.
-* **SPICE-Ready Output:** The final netlist is meticulously filtered to remove invalid or incomplete entries, ensuring a clean, reliable, and simulation-ready output for SPICE-based tools.
+**Simulation.** DC operating point or AC analysis at a chosen frequency, run with ngspice through PySpice.
 
-### 🖥️ Intuitive User Interface & Rich Visualization
-* **Streamlined Workflow:** Analysis is automatically triggered upon image upload, with a custom loading animation providing real-time feedback.
-* **Comprehensive Results Dashboard:**
-    *   Visualize each critical step: annotated component detections (YOLO), SAM 2 segmentation masks, identified node connections.
-    *   Detailed performance timings for each major analysis stage (YOLO, SAM 2, Cropping, Node Analysis, Netlist Generation).
-    *   Display of original image properties and extracted EXIF data for traceability.
-* **Intelligent Preprocessing:** Images are automatically rotated based on EXIF orientation data before any analysis begins.
-* **Debugging & Transparency:** Dedicated expander sections reveal intermediate debug images, including the enumerated image sent to Gemini, providing insight into the AI's "reasoning."
+## The demo
 
-## 📈 Our Development Journey & Enhancements
-CircuitVision is the culmination of significant research and development in applying and adapting cutting-edge AI to the specialized domain of **electrical circuit analysis**. We've moved beyond off-the-shelf model usage to:
-*   **Model Fine-Tuning:** Extensive work was done to **fine-tune YOLOv11** on specific **electrical circuit datasets** to maximize component recognition accuracy.
-*   **SAM 2 Adaptation:** We've **custom-adapted the application of SAM 2** for optimal circuit segmentation, leading to the intelligent cropping feature which is key to downstream accuracy.
-*   **Algorithm Development:** The node analysis and corner detection algorithms are **custom-built** for the unique challenges of **electrical circuit diagrams**.
-*   **Multi-Model Orchestration:** Integrating YOLO, SAM 2, and Gemini into a cohesive and efficient pipeline represents a complex engineering achievement.
+The web demo at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)** is a FastAPI server (`api/`) with a Solid.js page (`web/`).
 
-## 🛠️ Technology Stack
-<p align="center">
-  <a href="https://www.python.org/" target="_blank"><img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" /></a>
-  <a href="https://pytorch.org/" target="_blank"><img alt="PyTorch" src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" /></a>
-  <a href="https://streamlit.io/" target="_blank"><img alt="Streamlit" src="https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" /></a>
-  <a href="https://www.docker.com/" target="_blank"><img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" /></a>
-  <a href="https://deepmind.google/technologies/gemini/" target="_blank"><img alt="Gemini" src="https://img.shields.io/badge/Gemini-8E77F0?style=for-the-badge&logo=google&logoColor=white" /></a>
-</p>
+- **Upload or pick an example.** Drop, paste or choose a JPG, PNG or WebP image up to 8 MB. EXIF rotation is applied first, as phones often store photos sideways.
+- **Watch it work.** A wait screen shows each pipeline stage with its timing, a progress bar, your place in the queue with an ETA, and a short quiz while SAM 2 traces the wires (about 16 s on a 4-core ARM CPU).
+- **Look inside.** The results have four tabs: *Overview* (detections, component table, timings), *Nodes* (SAM 2 mask, contours, node map and other debug images), *Netlist* (valueless netlist, then **Get component values** for the final netlist) and *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it).
+- **Share.** Every result has a link; results are cached on disk by image hash, so a repeat or an example opens instantly.
 
-## 🛠️ Setup
+`src/` is the same pipeline code the original Streamlit app uses, unchanged. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as `app.py`.
 
-1.  **Models & API Access:**
-    *   **YOLO & SAM 2 Models:** Our system relies on specific pre-trained and fine-tuned model weights.
-        Run the provided script to download the necessary model files:
-        ```bash
-        python download_models.py
-        ```
-        This will create `models/YOLO` and `models/SAM2` directories and populate them. Ensure you have `requests` and `gdown` installed (`pip install requests gdown`).
-    *   **Gemini API Key:** You will need a Google Gemini API key. Set it as an environment variable `GEMINI_API_KEY` or configure it within the application as required.
+## Run it
 
-2.  **Dependencies:** Install all required Python packages:
-    ```bash
-    pip install -r requirements.txt
-    ```
+You need the model weights and an OpenRouter API key.
 
-### 🐳 Using Docker (Recommended)
+```bash
+python download_models.py          # fills models/YOLO and models/SAM2 (~1.7 GB)
+echo "OPENROUTER_API_KEY=..." > .env
+```
 
-For a consistent and isolated environment, we recommend using Docker.
+### Docker (recommended)
 
-1.  **Build the Docker Image:**
-    From the project root directory (containing the `Dockerfile`):
-    ```bash
-    docker build -t circuitvision .
-    ```
+```bash
+docker compose up -d --build       # http://127.0.0.1:8502
+```
 
-2.  **Run with Docker Compose (`docker-compose.yml`):**
-    This is often the simplest way to manage multi-container applications or complex setups.
-    ```bash
-    docker compose up --build
-    ```
-    To run in detached mode:
-    ```bash
-    docker compose up -d --build
-    ```
-    *(Ensure your `GEMINI_API_KEY` is available to the Docker environment, e.g., via an `.env` file used by Docker Compose or by passing it as an environment variable in the `docker-compose.yml`)*
+The image holds the code and dependencies; `./models` is mounted read-only and results are cached in `./cache`. The first start loads the models (about 20 s) and then analyses the example circuits once, so they open instantly.
 
-## 🚀 Usage
+### Without Docker
 
-1.  **Launch Application:** Start the CircuitVision Streamlit app (e.g., `streamlit run app.py` or via Docker).
-2.  **Upload Image:** Use the file uploader to select an image of the **electrical circuit** you wish to analyze.
-3.  **Automatic Analysis:** The system will automatically:
-    *   Pre-process the image (EXIF rotation).
-    *   Perform component detection (YOLO).
-    *   Segment and crop the circuit (SAM 2).
-    *   Execute custom node analysis.
-    *   Generate the initial structural netlist.
-    *   Query Gemini for component values and types.
-    *   Produce the final, enriched netlist.
-    
-## 🧠 Training Code
+Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and ngspice (`apt install ngspice libngspice0-dev`).
 
-Explore the core training pipelines used to build the intelligence behind CircuitVision:
+```bash
+uv sync
+uv run uvicorn api.server:app --host 127.0.0.1 --port 8502
+```
 
-* **🟪 SAM 2 Training**
-  Custom training notebook for **Segment Anything Model 2**, tailored specifically for electrical circuit segmentation.
-  
+`requirements.txt` is generated from `uv.lock` for pip users (`uv export --frozen --no-hashes --no-dev --no-emit-project`).
+
+### Working on the page
+
+`web/dist` is committed, so running the server needs no Node. To change the page:
+
+```bash
+CV_MOCK=1 uv run uvicorn api.server:app --port 8710   # canned results, no models needed
+cd web && npm ci && npm run dev                        # Vite dev server, proxies /api to 8710
+npm run build                                          # writes web/dist
+```
+
+## Configuration and limits
+
+The demo runs one analysis at a time from a queue. Everything below is set by environment variables (defaults shown):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OPENROUTER_API_KEY` | *(required)* | Value reading (the "Get component values" step) |
+| `GEMINI_API_KEY` | *(optional)* | Extra direction hints for sources; skipped when unset |
+| `CV_TORCH_THREADS` | `4` in compose | CPU threads for torch; set to your core count |
+| `CV_IP_HEADER` | `cf-connecting-ip,x-forwarded-for` | Headers holding the visitor's IP, first match wins |
+| `CV_MAX_UPLOAD_MB` | `8` | Upload size limit |
+| `CV_QUEUE_MAX` | `6` | Analyses waiting in the queue before new ones are turned away |
+| `CV_IP_ANALYZE_PER_HOUR` | `8` | New analyses per visitor per hour |
+| `CV_GLOBAL_ANALYZE_PER_HOUR` | `60` | New analyses on the whole demo per hour |
+| `CV_IP_NETLIST_PER_HOUR` | `8` | Value-reading (LLM) calls per visitor per hour |
+| `CV_GLOBAL_LLM_PER_DAY` | `150` | Value-reading calls on the whole demo per day |
+| `CV_IP_SIM_PER_HOUR` | `60` | Simulations per visitor per hour |
+| `CV_PORT` | `8502` | Host port in `docker-compose.yml` (bound to 127.0.0.1) |
+| `CV_WARM_EXAMPLES` | `1` | Analyse uncached examples at start-up |
+| `CV_MOCK` | unset | `1` serves canned results without models |
+
+Cached results and examples don't count against the limits.
+
+**Simulation safety.** The simulator accepts only plain two-terminal element lines (`R`, `C`, `L`, `V`, `I`), at most 80 lines. Dot commands such as `.control`, `.include` or `.exec`, continuation lines and anything else are refused before ngspice sees them, because an ngspice `.control` block can run shell commands.
+
+**Behind a proxy.** Keep the server on 127.0.0.1 behind a reverse proxy. The visitor IP comes from `CV_IP_HEADER`, so the proxy must set it. Cloudflare sets `CF-Connecting-IP`; with only Caddy or nginx in front, use `CV_IP_HEADER=x-forwarded-for`.
+
+## API
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/health` | Model status (`loading`, `ready`, `error`) and queue length |
+| `GET /api/examples` | Example gallery with credits and whether each is cached |
+| `POST /api/analyze` | Form field `file` (image) or `example_id`. Returns `{cached, result}` or `{cached:false, job}` |
+| `GET /api/jobs/{id}` | Job status: queue position and ETA, current stage, per-stage times, result when done |
+| `GET /api/results/{hash}` | A cached result: netlists, components, timings and image URLs |
+| `GET /api/results/{hash}/img/{name}.png` | Pipeline images (annotated detections, SAM 2 mask, node map…) |
+| `POST /api/results/{hash}/final` | Reads component values with the vision model and returns the final netlist (cached) |
+| `POST /api/results/{hash}/simulate` | JSON `{netlist, frequency, edited}`. DC operating point or AC analysis |
+
+## Project layout
+
+```
+api/            FastAPI server, queue, cache, limits, Streamlit stand-in
+  server.py       routes, rate limits, job queue, disk cache
+  pipeline.py     runs src/ in app.py's step order
+  st_shim.py      fake `streamlit` module that captures st.* output
+web/            Solid.js + Vite page (web/dist is the built page)
+src/            the CircuitVision pipeline (detection, SAM 2, nodes, netlist, SPICE)
+examples/       example gallery (examples.json + images)
+tools/          prepare_examples.py: fetch and test example candidates
+models/         configs/ is tracked; weights come from download_models.py
+app.py          the original Streamlit app (legacy)
+static/         images and figures for the README and the legacy app
+```
+
+## Example circuits
+
+The gallery lives in `examples/examples.json`. Images from Wikimedia Commons are used under their licences:
+
+| Example | Source and licence |
+|---|---|
+| Hand-drawn DC circuit | CircuitVision team |
+| Battery and three resistors | [DC circuit 3 resistors 1 voltage source.svg](https://commons.wikimedia.org/wiki/File:DC_circuit_3_resistors_1_voltage_source.svg), Guy vandegrift, CC0 |
+| Series RC with an AC source | [AC Source-R-C-Branches.svg](https://commons.wikimedia.org/wiki/File:AC_Source-R-C-Branches.svg), Pierre5018, CC BY-SA 4.0 |
+| Two sources, three resistors | [Superposition Example.svg](https://commons.wikimedia.org/wiki/File:Superposition_Example.svg), Ea91b3dd, CC BY-SA 3.0 |
+
+To try new candidates: add Commons file names to `CANDIDATES` in `tools/prepare_examples.py`, then run `python tools/prepare_examples.py fetch` (keeps only public-domain, CC0, CC BY and CC BY-SA files, with credit lines) and `python tools/prepare_examples.py test` (runs each through the real pipeline). Add the good ones to `examples.json`; after a restart they are analysed once and cached.
+
+## Legacy Streamlit app
+
+The original Streamlit app (`app.py`, `.streamlit/`, `packages.txt`) still works from the same image:
+
+```bash
+docker compose --profile legacy up -d web     # http://127.0.0.1:8501
+# or: uv run streamlit run app.py
+```
+
+## Training code
+
+* **SAM 2 training**: custom training notebook for Segment Anything Model 2, tailored to circuit segmentation.
   [![Open in Kaggle](https://img.shields.io/badge/Open%20in%20Kaggle-20BEFF?logo=kaggle&logoColor=fff)](https://www.kaggle.com/code/mah01sam/training-sam-2/notebook?scriptVersionId=237405492)
-
-
-* **🟧 YOLOv11 Training**
-  End-to-end training and inference pipeline for detecting circuit elements with **YOLOv11**.
-
+* **YOLOv11 training**: end-to-end training and inference pipeline for circuit components.
   [![Open in Kaggle](https://img.shields.io/badge/Open%20in%20Kaggle-20BEFF?logo=kaggle&logoColor=fff)](https://www.kaggle.com/code/mah01sam/yolov11-training-and-project-pipeline)
- 
 
----
-
-## 🙏 Acknowledgements
+## Acknowledgements
 
 We extend our deepest gratitude to our supervisor, Prof. Adel Abdennour, for his exceptional guidance, support, and invaluable insights throughout this Senior Design Project.
 
----
-
-## ✒️ Citation
+## Citation
 
 If you find CircuitVision useful in your research or work, please cite it as follows:
 

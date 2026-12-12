@@ -1,12 +1,14 @@
+# secrets
+.env
 
-static/uploads
-
-.env 
-
-# models:
+# model weights (python download_models.py); models/configs/ stays tracked
 *.pth
 *.pt
+models/SAM2/
+models/YOLO/
 
+# python
+.venv/
 *.pyc
 *.pyo
 *.pyd
@@ -14,13 +16,18 @@ static/uploads
 *.pyz
 *.pywz
 *.pyzw
-
 *__pycache__/*
-progress.md
-combined_output.md
-models/configs/sam2.1_hiera_l.yaml
-# new demo
+.ruff_cache/
+
+# runtime data
 cache/
+static/uploads
 examples/candidates/
+
+# web build inputs (web/dist is committed so no Node build is needed to run)
 web/node_modules/
 web/public/banner.png
+
+# scratch notes
+progress.md
+combined_output.md

@@ -49,3 +49,11 @@ Thumbs.db
 cache/
 examples/candidates/
 web/node_modules/
+.uv/
+
+# secrets and runtime data never go into the image
+.env
+models/SAM2/
+models/YOLO/
+static/uploads/
+.ruff_cache/

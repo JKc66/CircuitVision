@@ -1,15 +1,32 @@
-
+# CircuitVision demo: FastAPI + Solid.js page on 127.0.0.1:${CV_PORT:-8502}.
+#   docker compose up -d --build
+# The legacy Streamlit app is kept behind a profile:
+#   docker compose --profile legacy up -d web
 services:
-  web:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  app:
+    build: .
+    image: circuitvision
     ports:
-      - "8501:8501"
-    volumes:
-      - .:/app
-      - ./models:/app/models
-    environment:
-      - PYTHONPATH=/app
+      - "127.0.0.1:${CV_PORT:-8502}:8000"
     env_file:
       - .env
+    environment:
+      CV_TORCH_THREADS: "${CV_TORCH_THREADS:-4}"
+      # Behind Cloudflare use cf-connecting-ip; behind a plain reverse proxy, x-forwarded-for.
+      CV_IP_HEADER: "${CV_IP_HEADER:-cf-connecting-ip,x-forwarded-for}"
+    volumes:
+      - ./models:/app/models:ro
+      - ./cache:/app/cache
+    restart: unless-stopped
+
+  web:
+    profiles: ["legacy"]
+    image: circuitvision
+    entrypoint: ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    ports:
+      - "127.0.0.1:8501:8501"
+    env_file:
+      - .env
+    volumes:
+      - ./models:/app/models:ro
+    restart: unless-stopped
