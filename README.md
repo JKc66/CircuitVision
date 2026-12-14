@@ -28,7 +28,7 @@
   <a href="https://github.com/JKc66/CircuitVision/issues" target="_blank">
     <img alt="Issues" src="https://img.shields.io/github/issues/JKc66/CircuitVision" />
   </a>
-  <a href="https://deepwiki.com/JKc66/CircuitVision"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+  <a href="https://deepwiki.com/JKc66/CircuitVision"><img src="https://img.shields.io/badge/DeepWiki-Ask%20DeepWiki-2088FF?logo=gitbook&logoColor=white" alt="Ask DeepWiki" /></a>
 </p>
 
 <div align="center">
