@@ -4,7 +4,9 @@ import { getExamples } from "./api";
 export default function Home(props) {
   const [examples] = createResource(getExamples);
   const [drag, setDrag] = createSignal(false);
+  const [cameraOpen, setCameraOpen] = createSignal(false);
   let input;
+  let cameraInput;
 
   const onPaste = (e) => {
     const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
@@ -12,6 +14,16 @@ export default function Home(props) {
   };
   onMount(() => window.addEventListener("paste", onPaste));
   onCleanup(() => window.removeEventListener("paste", onPaste));
+
+  const openCamera = (e) => {
+    e?.stopPropagation();
+    const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isMobile || !navigator.mediaDevices?.getUserMedia) {
+      cameraInput.click();
+      return;
+    }
+    setCameraOpen(true);
+  };
 
   return (
     <div class="home">
@@ -31,14 +43,19 @@ export default function Home(props) {
             props.onFile(e.dataTransfer.files?.[0]);
           }}
           onClick={() => input.click()}
-          role="button"
-          tabindex="0"
-          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.click()}
         >
           <input
             ref={input}
             type="file"
             accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
+          />
+          <input
+            ref={cameraInput}
+            type="file"
+            accept="image/*"
+            capture="environment"
             hidden
             onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
           />
@@ -49,8 +66,33 @@ export default function Home(props) {
             </svg>
           </div>
           <p class="drop-title">Drop a circuit image here</p>
-          <p class="drop-sub">or click to choose one, or paste it. JPG, PNG or WebP, up to 8 MB.</p>
-          <span class="drop-cta">Choose an image</span>
+          <p class="drop-sub">Drop, paste, pick a file, or snap a hand-drawn circuit (JPG, PNG, WebP up to 8 MB).</p>
+          <div class="drop-actions">
+            <button
+              type="button"
+              class="btn primary small btn-icon"
+              disabled={props.busy}
+              onClick={(e) => { e.stopPropagation(); input.click(); }}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" />
+                <path d="M12 15V4M7 9l5-5 5 5" />
+              </svg>
+              <span>Choose image</span>
+            </button>
+            <button
+              type="button"
+              class="btn secondary small btn-icon"
+              disabled={props.busy}
+              onClick={openCamera}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" />
+                <circle cx="12" cy="13" r="3.5" />
+              </svg>
+              <span>Open camera</span>
+            </button>
+          </div>
         </section>
       </div>
 
@@ -86,6 +128,169 @@ export default function Home(props) {
         <div class="step"><b>3</b><span>Nodes become a SPICE netlist.</span></div>
         <div class="step"><b>4</b><span>A vision model reads the values, then ngspice &amp; CircuitJS1 simulate it.</span></div>
       </section>
+
+      <Show when={cameraOpen()}>
+        <CameraModal
+          onClose={() => setCameraOpen(false)}
+          onCapture={(file) => { setCameraOpen(false); props.onFile(file); }}
+          onFallback={() => { setCameraOpen(false); cameraInput.click(); }}
+        />
+      </Show>
+    </div>
+  );
+}
+
+function CameraModal(props) {
+  const [facing, setFacing] = createSignal("environment");
+  const [ready, setReady] = createSignal(false);
+  const [camErr, setCamErr] = createSignal(null);
+  let videoRef;
+  let stream = null;
+  let seq = 0;
+
+  const stopStream = () => {
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop();
+      stream = null;
+    }
+    if (videoRef) videoRef.srcObject = null;
+  };
+
+  const startStream = async (mode) => {
+    const id = ++seq;
+    stopStream();
+    setReady(false);
+    setCamErr(null);
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: mode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      if (id !== seq) {
+        for (const t of s.getTracks()) t.stop();
+        return;
+      }
+      stream = s;
+      if (videoRef) {
+        videoRef.srcObject = s;
+        videoRef.play().catch(() => {});
+      }
+    } catch (err) {
+      if (id !== seq) return;
+      const msg =
+        err?.name === "NotAllowedError"
+          ? "Camera permission was denied. Allow access in your browser or choose an image file instead."
+          : "No camera is available on this device. Choose an image file instead.";
+      setCamErr(msg);
+    }
+  };
+
+  const flipCamera = () => {
+    const next = facing() === "environment" ? "user" : "environment";
+    setFacing(next);
+    startStream(next);
+  };
+
+  const capture = () => {
+    if (!videoRef || !videoRef.videoWidth || !videoRef.videoHeight) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = videoRef.videoWidth;
+    canvas.height = videoRef.videoHeight;
+    canvas.getContext("2d").drawImage(videoRef, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        stopStream();
+        props.onCapture(new File([blob], "camera-circuit.jpg", { type: "image/jpeg" }));
+      },
+      "image/jpeg",
+      0.92
+    );
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") {
+      stopStream();
+      props.onClose();
+    }
+  };
+
+  onMount(() => {
+    window.addEventListener("keydown", onKeyDown);
+    startStream(facing());
+  });
+
+  onCleanup(() => {
+    seq += 1;
+    window.removeEventListener("keydown", onKeyDown);
+    stopStream();
+  });
+
+  return (
+    <div
+      class="cam-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Capture circuit photo"
+      onClick={() => { stopStream(); props.onClose(); }}
+    >
+      <div class="cam-modal" onClick={(e) => e.stopPropagation()}>
+        <div class="cam-head">
+          <strong>Take a circuit photo</strong>
+          <button
+            type="button"
+            class="link"
+            aria-label="Close camera"
+            onClick={() => { stopStream(); props.onClose(); }}
+          >
+            ✕
+          </button>
+        </div>
+
+        <Show
+          when={!camErr()}
+          fallback={
+            <div class="cam-err">
+              <p class="note error">{camErr()}</p>
+              <div class="cam-foot">
+                <button type="button" class="btn primary small" onClick={props.onFallback}>
+                  Choose image instead
+                </button>
+                <button type="button" class="btn secondary small" onClick={() => { stopStream(); props.onClose(); }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          }
+        >
+          <div class="cam-view">
+            <video
+              ref={videoRef}
+              class="cam-video"
+              autoplay
+              playsinline
+              muted
+              onLoadedMetadata={() => setReady(videoRef?.videoWidth > 0)}
+            />
+            <span class="corner tl" aria-hidden="true" />
+            <span class="corner tr" aria-hidden="true" />
+            <span class="corner bl" aria-hidden="true" />
+            <span class="corner br" aria-hidden="true" />
+          </div>
+          <p class="muted small cam-tip">Hold your circuit flat and well-lit inside the frame.</p>
+          <div class="cam-foot">
+            <button type="button" class="btn secondary small" onClick={flipCamera}>Flip camera</button>
+            <div class="cjs-actions">
+              <button type="button" class="btn secondary small" onClick={() => { stopStream(); props.onClose(); }}>
+                Cancel
+              </button>
+              <button type="button" class="btn primary small" disabled={!ready()} onClick={capture}>
+                Capture &amp; analyse
+              </button>
+            </div>
+          </div>
+        </Show>
+      </div>
     </div>
   );
 }
