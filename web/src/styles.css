@@ -72,8 +72,27 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 
 /* --- home --- */
 .home-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
-.hero { border: 1px solid var(--border); background: #000; overflow: hidden; display: flex; align-items: center; }
-.hero img { width: 100%; height: auto; }
+.hero { border: 1px solid var(--border); background: rgba(10, 10, 10, .9); overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 12px; padding: 18px 16px 18px 24px; }
+.hero-text h1 { font-size: 1.5rem; line-height: 1.25; text-wrap: balance; }
+.hero-text p { margin: 12px 0 0; color: #b8b8b8; font-size: 0.82rem; line-height: 1.6; }
+.hero-art { width: 100%; height: auto; display: block; }
+.hero-art .paper { fill: #f4efe2; }
+.hero-art .paper-shadow { fill: rgba(0, 0, 0, .55); }
+.hero-art .paper-rule { stroke: #c9d6e4; stroke-width: 1; }
+.hero-art .ink path { fill: none; stroke: #20304f; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.hero-art .ink-label { fill: #20304f; font-size: 13px; font-weight: 600; font-family: inherit; }
+.hero-art .detect { fill: rgba(0, 179, 89, .12); stroke: #00a854; stroke-width: 2; animation: detect 6s ease-out infinite both; }
+@keyframes detect { 0%, 8% { opacity: 0; } 14%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.hero-art .link-line { fill: none; stroke: var(--primary); stroke-width: 3; stroke-dasharray: 6 5; animation: march 1s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -22; } }
+.hero-art .link-head { fill: none; stroke: var(--primary); stroke-width: 3; stroke-linejoin: miter; }
+.hero-art .screen-case { fill: #2b2b2b; stroke: #4a4a4a; stroke-width: 1.5; }
+.hero-art .screen { fill: #07140d; }
+.hero-art .screen-grid { fill: none; stroke: rgba(0, 255, 127, .14); stroke-width: 1; }
+.hero-art .screen-foot { stroke: #4a4a4a; stroke-width: 5; stroke-linecap: square; }
+.hero-art .wave { fill: none; stroke: var(--primary); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 100; animation: trace 6s ease-in-out infinite both; }
+@keyframes trace { 0%, 22% { stroke-dashoffset: 100; } 55%, 92% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hero-art * { animation: none !important; } }
 
 .dropzone { border: 2px dashed #3a3a3a; background: rgba(30, 30, 30, .85); padding: 16px; text-align: center; cursor: pointer; transition: border-color .2s, background-color .2s, transform .2s; display: flex; flex-direction: column; justify-content: center; align-items: center; }
 .dropzone:hover, .dropzone.drag { border-color: var(--primary); background: rgba(0, 255, 127, .05); }
@@ -264,6 +283,10 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .app { padding: 0 12px; }
   .topbar { padding: 10px 0; }
   .home-top { gap: 12px; }
+  .hero { grid-template-columns: 1fr; padding: 16px 14px; gap: 14px; }
+  .hero-text h1 { font-size: 1.3rem; }
+  .hero-text p { font-size: 0.78rem; margin-top: 8px; }
+  .hero-art { max-width: 340px; margin: 0 auto; }
   .dropzone { padding: 18px 14px; }
   .drop-title { font-size: 0.95rem; }
   .drop-sub { font-size: 0.74rem; }

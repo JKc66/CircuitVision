@@ -1,5 +1,6 @@
 import { createResource, createSignal, For, Show, onMount, onCleanup } from "solid-js";
 import { getExamples } from "./api";
+import Hero from "./Hero";
 
 export default function Home(props) {
   const [examples] = createResource(getExamples);
@@ -28,9 +29,7 @@ export default function Home(props) {
   return (
     <div class="home">
       <div class="home-top">
-        <section class="hero">
-          <img src="/banner.png" alt="CircuitVision: simulate your electrical circuit diagram" width="1536" height="622" />
-        </section>
+        <Hero />
 
         <section
           class="dropzone"

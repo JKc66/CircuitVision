@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Dev-only page for the social preview image. Run `npm run dev`, open /og.html at 1200x630
+     with reduced motion, and save the screenshot as static/images/og.png. Not part of the build. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>CircuitVision social image</title>
+    <style>
+      body { width: 1200px; height: 630px; overflow: hidden; }
+      .og { position: absolute; inset: 46px; border: 1px solid #2c3a33; background: #0f1110; display: grid; grid-template-columns: 500px 1fr; gap: 24px; align-items: center; padding: 0 34px 0 50px; }
+      .og .corner { width: 20px; height: 20px; }
+      .og .corner.tl { top: -1px; left: -1px; } .og .corner.tr { top: -1px; right: -1px; }
+      .og .corner.bl { bottom: -1px; left: -1px; } .og .corner.br { bottom: -1px; right: -1px; }
+      .og .name { display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 600; color: #fff; }
+      .og .name svg { color: var(--primary); }
+      .og h1 { font-size: 44px; line-height: 1.16; color: #fff; margin: 26px 0 20px; }
+      .og p { font-size: 20px; line-height: 1.5; color: #b4bcb7; margin: 0; }
+      .og .url { margin-top: 28px; color: var(--primary); font-size: 20px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/og.jsx"></script>
+  </body>
+</html>
