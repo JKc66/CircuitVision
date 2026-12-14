@@ -165,9 +165,17 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .bar { display: block; height: 0.8em; width: 80%; margin: 2px 0; }
 .bar.short { width: 50%; }
 
-.how { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-.step { display: flex; gap: 8px; align-items: flex-start; font-size: 0.76rem; color: var(--muted); border-left: 2px solid var(--primary); padding: 2px 0 2px 9px; }
-.step b { color: var(--primary); }
+.how { margin-top: 14px; }
+.how-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.step { position: relative; background: var(--panel); border: 1px solid var(--border); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; transition: border-color .2s; }
+.step-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.step-num { font-size: 0.72rem; font-weight: 600; color: var(--on-primary); background: var(--primary); padding: 2px 6px; letter-spacing: 0.04em; }
+.step-icon { color: var(--primary); opacity: .9; flex-shrink: 0; }
+.step-body h3 { font-size: 0.85rem; margin: 0 0 4px; color: var(--text); }
+.step-body p { margin: 0; font-size: 0.76rem; line-height: 1.5; color: var(--muted); }
+@media (min-width: 821px) {
+  .step:not(:last-child)::after { content: "→"; position: absolute; right: -14px; top: 50%; transform: translateY(-50%); color: var(--primary); font-size: 0.76rem; line-height: 1; opacity: .7; pointer-events: none; }
+}
 
 .limits { margin-top: 12px; }
 .limits-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -349,6 +357,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .dropzone { cursor: pointer; }
   .dropzone:hover:not(:has(.drop-actions :hover)) { border-color: var(--primary); background: rgba(0, 255, 127, .05); }
   .ex-card:hover:not(:disabled) { border-color: var(--primary); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 255, 127, .12); }
+  .step:hover { border-color: var(--border-2); }
   .answer:hover, .img-btn:hover, .reader-parts button:hover { border-color: var(--primary); }
   .tabs button:hover { color: var(--text); }
 }
@@ -364,7 +373,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .limit[open] h3::after { content: "−"; }
   .limit ul { padding-bottom: 14px; }
   .sim-out { scroll-margin-top: 8px; }
-  .how { grid-template-columns: 1fr 1fr; }
+  .how-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .wait-main, .wait-extra, .sim-grid { grid-template-columns: 1fr; }
   .cjs-frame { height: 540px; }
   .scan-frame { max-height: none; }
@@ -395,8 +404,11 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .final-cta { padding: 12px; }
   .ex-text { padding: 8px 9px 9px; gap: 4px; flex: 1; justify-content: space-between; }
   .ex-text span { display: none; }
-  .how { grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 16px; }
-  .step { font-size: 0.74rem; padding-left: 8px; }
+  .how { margin-top: 16px; }
+  .how-grid { grid-template-columns: 1fr; gap: 8px; }
+  .step { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 11px 12px; }
+  .step-head { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .step-icon { display: none; }
 
   /* Finger-sized targets, and 16px inputs so iOS doesn't zoom in on focus. */
   .btn, .btn.small { min-height: 44px; justify-content: center; }

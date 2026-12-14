@@ -4,6 +4,52 @@ import Hero from "./Hero";
 import Limits from "./Limits";
 import LoadingImage from "./LoadingImage";
 
+const STEPS = [
+  {
+    num: "01",
+    title: "Detect",
+    text: "YOLOv11 finds every part.",
+    icon: () => (
+      <>
+        <path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4" />
+        <rect x="8.5" y="8.5" width="7" height="7" />
+      </>
+    ),
+  },
+  {
+    num: "02",
+    title: "Trace",
+    text: "SAM 2 maps the wires.",
+    icon: () => (
+      <>
+        <circle cx="5" cy="17" r="2" />
+        <circle cx="19" cy="7" r="2" />
+        <path d="M7 17h5V7h5" />
+      </>
+    ),
+  },
+  {
+    num: "03",
+    title: "Connect",
+    text: "Nodes form a SPICE netlist.",
+    icon: () => (
+      <>
+        <path d="M5 7h14M5 12h10M5 17h12" />
+      </>
+    ),
+  },
+  {
+    num: "04",
+    title: "Simulate",
+    text: "Vision reads values; ngspice & CircuitJS1 run it.",
+    icon: () => (
+      <>
+        <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />
+      </>
+    ),
+  },
+];
+
 const SkeletonCard = () => (
   <div class="ex-card" aria-hidden="true">
     <div class="ex-thumb shimmer" />
@@ -190,11 +236,29 @@ export default function Home(props) {
         </Loading>
       </section>
 
-      <section class="how">
-        <div class="step"><b>1</b><span>YOLOv11 finds each component.</span></div>
-        <div class="step"><b>2</b><span>SAM 2 traces the wires.</span></div>
-        <div class="step"><b>3</b><span>Nodes become a SPICE netlist.</span></div>
-        <div class="step"><b>4</b><span>A vision model reads the values, then ngspice &amp; CircuitJS1 simulate it.</span></div>
+      <section class="how" aria-labelledby="how-heading">
+        <div class="section-head">
+          <h2 id="how-heading">How it works</h2>
+          <span class="muted">Photo to simulation in 4 steps.</span>
+        </div>
+        <ol class="how-grid">
+          <For each={STEPS}>
+            {(s) => (
+              <li class="step">
+                <div class="step-head">
+                  <span class="step-num">{s.num}</span>
+                  <svg class="step-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                    {s.icon()}
+                  </svg>
+                </div>
+                <div class="step-body">
+                  <h3>{s.title}</h3>
+                  <p>{s.text}</p>
+                </div>
+              </li>
+            )}
+          </For>
+        </ol>
       </section>
 
       <Limits />
