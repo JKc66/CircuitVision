@@ -119,7 +119,7 @@ The web demo at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)** i
 
 - **Upload or pick an example.** Drop, paste or choose a JPG, PNG or WebP image up to 8 MB. EXIF rotation is applied first, as phones often store photos sideways.
 - **Watch it work.** A wait screen shows each pipeline stage with its timing, a progress bar, your place in the queue with an ETA, and a short quiz while SAM 2 traces the wires (about 16 s on a 4-core ARM CPU).
-- **Look inside.** The results have four tabs: *Overview* (detections, component table, timings), *Nodes* (SAM 2 mask, contours, node map and other debug images), *Netlist* (valueless netlist, then **Get component values** for the final netlist) and *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it).
+- **Look inside.** The results have five tabs: *Overview* (detections, component table, timings), *Nodes* (SAM 2 mask, contours, node map and other debug images), *Netlist* (valueless netlist, then **Get component values** for the final netlist, plus `.cir` download), *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it) and *CircuitJS1* (opens the digitized circuit in an interactive Falstad CircuitJS1 viewer where you can tweak values, add/remove parts, attach scopes, and export to KiCad or SPICE).
 - **Share.** Every result has a link; results are cached on disk by image hash, so a repeat or an example opens instantly.
 
 `src/` is the original pipeline code, unchanged. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as the original app.
@@ -212,16 +212,16 @@ static/         images and figures for the README
 
 ## Example circuits
 
-The gallery lives in `examples/examples.json`. Images from Wikimedia Commons are used under their licences:
+The gallery lives in `examples/examples.json` and covers core Circuits 1 topics:
 
-| Example | Source and licence |
+| Example | Description |
 |---|---|
-| Hand-drawn DC circuit | CircuitVision team |
-| Battery and three resistors | [DC circuit 3 resistors 1 voltage source.svg](https://commons.wikimedia.org/wiki/File:DC_circuit_3_resistors_1_voltage_source.svg), Guy vandegrift, CC0 |
-| Series RC with an AC source | [AC Source-R-C-Branches.svg](https://commons.wikimedia.org/wiki/File:AC_Source-R-C-Branches.svg), Pierre5018, CC BY-SA 4.0 |
-| Two sources, three resistors | [Superposition Example.svg](https://commons.wikimedia.org/wiki/File:Superposition_Example.svg), Ea91b3dd, CC BY-SA 3.0 |
+| Hand-drawn DC circuit | 5 V source, 3 Ω & 10 Ω resistors, and 2 A current source drawn on paper |
+| DC series-parallel resistors | 12 V source driving 4 Ω in series with 6 Ω ∥ 12 Ω (`tools/generate_examples.py`) |
+| Two-source DC superposition | 12 V and 6 V sources feeding a 4 Ω / 6 Ω / 2 Ω tee network (`tools/generate_examples.py`) |
+| AC steady-state RLC circuit | 10∠0° V source driving 100 Ω, j50 Ω, and -j40 Ω in series (`tools/generate_examples.py`) |
 
-To try new candidates: add Commons file names to `CANDIDATES` in `tools/prepare_examples.py`, then run `python tools/prepare_examples.py fetch` (keeps only public-domain, CC0, CC BY and CC BY-SA files, with credit lines) and `python tools/prepare_examples.py test` (runs each through the real pipeline). Add the good ones to `examples.json`; after a restart they are analysed once and cached.
+Regenerate the schematic PNGs with `python tools/generate_examples.py`. To try additional Wikimedia Commons candidates, add file names to `CANDIDATES` in `tools/prepare_examples.py` and run `fetch` / `test`.
 
 ## Training code
 

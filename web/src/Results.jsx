@@ -1,11 +1,13 @@
-import { createSignal, createMemo, For, Show, Switch, Match } from "solid-js";
+import { createSignal, createMemo, createEffect, For, Show, Switch, Match } from "solid-js";
 import * as api from "./api";
+import { buildCircuitJsXml, buildSpiceFile } from "./circuitjs";
 
 const TABS = [
   ["overview", "Overview"],
   ["nodes", "Nodes"],
   ["netlist", "Netlist"],
   ["sim", "Simulation"],
+  ["circuitjs", "CircuitJS1"],
 ];
 
 const IMAGE_TITLES = {
@@ -35,6 +37,18 @@ function detectMode(text) {
   return "dc";
 }
 
+function downloadText(filename, content) {
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 const pretty = (cls) => (cls || "").replace(/[._]/g, " ");
 
 export default function Results(props) {
@@ -43,6 +57,41 @@ export default function Results(props) {
   const [final, setFinal] = createSignal(props.result.final || null);
   const [copied, setCopied] = createSignal(false);
   const r = () => props.result;
+  const baseNetlist = () => final()?.netlist_text || r().netlist_valueless || "";
+  const [netlistText, setNetlistText] = createSignal(baseNetlist());
+  const [userEdited, setUserEdited] = createSignal(false);
+  const [freq, setFreq] = createSignal(60);
+
+  createEffect((prevHash) => {
+    const h = r().hash;
+    if (prevHash !== undefined && prevHash !== h) {
+      setFinal(r().final || null);
+      setUserEdited(false);
+      setNetlistText(r().final?.netlist_text || r().netlist_valueless || "");
+      setFreq(60);
+    }
+    return h;
+  });
+
+  createEffect(() => {
+    const f = final();
+    if (f?.netlist_text && !userEdited()) {
+      setNetlistText(f.netlist_text);
+    }
+  });
+
+  const onTextChange = (val) => {
+    setUserEdited(true);
+    setNetlistText(val);
+  };
+
+  const resetText = () => {
+    setUserEdited(false);
+    setNetlistText(baseNetlist());
+  };
+
+  const edited = () => netlistText().trim() !== baseNetlist().trim();
+
   const url = (k) => r().image_urls?.[k];
 
   const componentCount = createMemo(() =>
@@ -160,11 +209,42 @@ export default function Results(props) {
           </Match>
 
           <Match when={tab() === "netlist"}>
-            <NetlistTab result={r()} final={final()} setFinal={setFinal} goSim={() => setTab("sim")} Figure={Figure} />
+            <NetlistTab
+              result={r()}
+              final={final()}
+              setFinal={setFinal}
+              text={netlistText()}
+              freq={freq()}
+              goSim={() => setTab("sim")}
+              goCircuitJs={() => setTab("circuitjs")}
+              Figure={Figure}
+            />
           </Match>
 
           <Match when={tab() === "sim"}>
-            <SimTab result={r()} final={final()} goNetlist={() => setTab("netlist")} />
+            <SimTab
+              result={r()}
+              final={final()}
+              text={netlistText()}
+              onTextChange={onTextChange}
+              resetText={resetText}
+              edited={edited()}
+              freq={freq()}
+              onFreqChange={setFreq}
+              goNetlist={() => setTab("netlist")}
+            />
+          </Match>
+
+          <Match when={tab() === "circuitjs"}>
+            <CircuitJsTab
+              result={r()}
+              final={final()}
+              text={netlistText()}
+              freq={freq()}
+              onFreqChange={setFreq}
+              goNetlist={() => setTab("netlist")}
+              goSim={() => setTab("sim")}
+            />
           </Match>
         </Switch>
       </div>
@@ -205,6 +285,13 @@ function NetlistTab(props) {
   const [loading, setLoading] = createSignal(false);
   const [err, setErr] = createSignal(null);
 
+  const spice = createMemo(() =>
+    buildSpiceFile(props.text, {
+      title: props.result.label || "circuitvision",
+      freqHz: Number(props.freq) || 60,
+    })
+  );
+
   const getFinal = async () => {
     setLoading(true);
     setErr(null);
@@ -241,7 +328,15 @@ function NetlistTab(props) {
       </div>
       <Show when={props.final}>
         <For each={props.final.messages || []}>{(m) => <p class={`note ${m.level}`}>{m.text}</p>}</For>
-        <button class="btn secondary spaced" onClick={props.goSim}>Simulate it</button>
+        <div class="netlist-actions">
+          <button class="btn secondary" onClick={props.goSim}>Simulate it</button>
+          <button class="btn primary" onClick={props.goCircuitJs}>Open in CircuitJS1</button>
+          <Show when={spice().errors.length === 0}>
+            <button class="btn secondary" onClick={() => downloadText(spice().filename, spice().text)}>
+              Download .cir
+            </button>
+          </Show>
+        </div>
       </Show>
       <details class="card">
         <summary>Debug: vision model</summary>
@@ -261,21 +356,24 @@ function NetlistTab(props) {
 }
 
 function SimTab(props) {
-  const start = () => props.final?.netlist_text || props.result.netlist_valueless || "";
-  const [text, setText] = createSignal(start());
-  const [freq, setFreq] = createSignal(60);
   const [out, setOut] = createSignal(null);
   const [err, setErr] = createSignal(null);
   const [running, setRunning] = createSignal(false);
-  const mode = () => detectMode(text());
-  const edited = () => text().trim() !== start().trim();
-  const hasNone = () => /\bNone\b/.test(text());
+  const mode = () => detectMode(props.text);
+  const hasNone = () => /\bNone\b/.test(props.text);
+  const cjs = createMemo(() => buildCircuitJsXml(props.text, { freqHz: Number(props.freq) || 60 }));
+  const spice = createMemo(() =>
+    buildSpiceFile(props.text, {
+      title: props.result.label || "circuitvision",
+      freqHz: Number(props.freq) || 60,
+    })
+  );
 
   const run = async () => {
     setRunning(true);
     setErr(null);
     try {
-      setOut(await api.simulate(props.result.hash, text(), Number(freq()) || 60, edited()));
+      setOut(await api.simulate(props.result.hash, props.text, Number(props.freq) || 60, props.edited));
     } catch (e) {
       setErr(e.message);
       setOut(null);
@@ -314,14 +412,14 @@ function SimTab(props) {
           <textarea
             class="editor"
             spellcheck={false}
-            value={text()}
-            onInput={(e) => setText(e.currentTarget.value)}
-            rows={Math.min(14, Math.max(5, text().split("\n").length + 1))}
+            value={props.text}
+            onInput={(e) => props.onTextChange(e.currentTarget.value)}
+            rows={Math.min(14, Math.max(5, props.text.split("\n").length + 1))}
           />
           <Show when={mode() === "ac"}>
             <label class="field">
               <span>Frequency (Hz)</span>
-              <input type="number" min="0.01" step="10" value={freq()} onInput={(e) => setFreq(e.currentTarget.value)} />
+              <input type="number" min="0.01" step="10" value={props.freq} onInput={(e) => props.onFreqChange(e.currentTarget.value)} />
             </label>
             <p class="muted small">AC runs on the detected netlist, so edits here apply to DC runs only.</p>
           </Show>
@@ -329,8 +427,14 @@ function SimTab(props) {
             <button class="btn primary" disabled={running() || hasNone()} onClick={run}>
               {running() ? "Simulating…" : "Run SPICE analysis"}
             </button>
-            <Show when={edited()}>
-              <button class="link" onClick={() => setText(start())}>Reset</button>
+            <Show when={cjs().errors.length === 0}>
+              <a class="btn secondary" href={cjs().url} target="_blank" rel="noopener">Open in CircuitJS1 ↗</a>
+            </Show>
+            <Show when={spice().errors.length === 0}>
+              <button class="btn secondary" onClick={() => downloadText(spice().filename, spice().text)}>Download .cir</button>
+            </Show>
+            <Show when={props.edited}>
+              <button class="link" onClick={props.resetText}>Reset</button>
             </Show>
           </div>
           <Show when={hasNone()}><p class="note error">Replace each "None" with a value to simulate.</p></Show>
@@ -352,5 +456,89 @@ function SimTab(props) {
         </div>
       </div>
     </>
+  );
+}
+
+function CircuitJsTab(props) {
+  const [reloadCount, setReloadCount] = createSignal(1);
+  const cjs = createMemo(() => buildCircuitJsXml(props.text, { freqHz: Number(props.freq) || 60 }));
+  const spice = createMemo(() =>
+    buildSpiceFile(props.text, {
+      title: props.result.label || "circuitvision",
+      freqHz: Number(props.freq) || 60,
+    })
+  );
+
+  return (
+    <Switch>
+      <Match when={!props.final && cjs().errors.length > 0}>
+        <div class="note info cjs-gate">
+          <span>This netlist has no numeric values yet.</span>
+          <div class="cjs-actions">
+            <button class="btn primary small" onClick={props.goNetlist}>Get component values</button>
+            <button class="btn secondary small" onClick={props.goSim}>Edit netlist values</button>
+          </div>
+        </div>
+      </Match>
+
+      <Match when={cjs().errors.length > 0}>
+        <div class="note error cjs-gate">
+          <span>{cjs().errors.join(" ")}</span>
+          <button class="btn secondary small" onClick={props.goSim}>Edit in Simulation</button>
+        </div>
+      </Match>
+
+      <Match when={cjs().errors.length === 0}>
+        <div class="card cjs-bar">
+          <div class="cjs-meta">
+            <strong>Interactive CircuitJS1</strong>
+            <span class="chip">{cjs().mode === "ac" ? "AC" : "DC"} · {cjs().elementCount} parts</span>
+            <Show when={cjs().mode === "ac"}>
+              <label class="field inline-field">
+                <span>Freq (Hz)</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="10"
+                  value={props.freq}
+                  onInput={(e) => props.onFreqChange(e.currentTarget.value)}
+                />
+              </label>
+            </Show>
+          </div>
+          <div class="cjs-actions">
+            <button class="btn secondary small" onClick={() => setReloadCount((n) => n + 1)}>Reload viewer</button>
+            <a class="btn secondary small" href={cjs().url} target="_blank" rel="noopener">Open full screen ↗</a>
+            <Show when={spice().errors.length === 0}>
+              <button class="btn secondary small" onClick={() => downloadText(spice().filename, spice().text)}>
+                Download .cir
+              </button>
+            </Show>
+          </div>
+        </div>
+
+        <For each={cjs().warnings}>{(w) => <p class="note warning">{w}</p>}</For>
+
+        <Show when={reloadCount()} keyed>
+          {() => (
+            <iframe
+              class="cjs-frame"
+              src={cjs().embedUrl}
+              title="Interactive CircuitJS1 Simulator"
+              allow="clipboard-read; clipboard-write"
+            />
+          )}
+        </Show>
+
+        <p class="muted small cjs-hint">
+          Tip: Use the sliders on the right to vary values in real time, toggle Options → Toolbar for the quick-draw icon bar, right-click any part for more scopes, or use File → Export As KiCad Schematic / SPICE Netlist.
+        </p>
+
+        <details class="card">
+          <summary>Debug: CircuitJS1 XML</summary>
+          <CodeBlock title="CircuitJS1 XML" text={cjs().xml} />
+        </details>
+      </Match>
+    </Switch>
   );
 }

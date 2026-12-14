@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.2.5",
+    "lz-string": "^1.5.0",
     "solid-js": "1.9.21"
   },
   "devDependencies": {
