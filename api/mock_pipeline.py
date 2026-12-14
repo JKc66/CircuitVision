@@ -63,7 +63,11 @@ def run_analysis(image_rgb, on_stage=None):
     return summary, images, {"netlist": [], "valueless_netlist_text": netlist}
 
 
-def run_final_netlist(state):
+def match_known_values(state, known):
+    return None
+
+
+def run_final_netlist(state, labels=None):
     time.sleep(3)
     final = {"netlist_text": "V1 2 0 5\nR1 2 1 3\nR2 1 0 10\nI1 1 0 2",
              "vlm_output": [{"id": 1, "class": "voltage.dc", "value": "5"}],

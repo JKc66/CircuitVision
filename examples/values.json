@@ -1,0 +1,57 @@
+{
+  "hand-drawn-dc": [
+    {"at": [0.191, 0.524], "class": "voltage.dc", "value": "5", "direction": "top"},
+    {"at": [0.385, 0.22], "class": "resistor", "value": "3", "direction": null},
+    {"at": [0.585, 0.448], "class": "resistor", "value": "10", "direction": null},
+    {"at": [0.81, 0.471], "class": "current.dc", "value": "2", "direction": "bottom"}
+  ],
+  "dc-series-parallel": [
+    {"at": [0.198, 0.527], "class": "voltage.dc", "value": "12", "direction": "top"},
+    {"at": [0.439, 0.265], "class": "resistor", "value": "4", "direction": null},
+    {"at": [0.612, 0.518], "class": "resistor", "value": "6", "direction": null},
+    {"at": [0.79, 0.477], "class": "resistor", "value": "12", "direction": null}
+  ],
+  "dc-superposition": [
+    {"at": [0.168, 0.534], "class": "voltage.dc", "value": "12", "direction": "top"},
+    {"at": [0.847, 0.502], "class": "voltage.dc", "value": "6", "direction": "top"},
+    {"at": [0.33, 0.205], "class": "resistor", "value": "4", "direction": null},
+    {"at": [0.508, 0.518], "class": "resistor", "value": "6", "direction": null},
+    {"at": [0.676, 0.188], "class": "resistor", "value": "2", "direction": null}
+  ],
+  "ac-rlc-phasor": [
+    {"at": [0.22, 0.556], "class": "voltage.ac", "value": "10:0", "direction": null},
+    {"at": [0.366, 0.276], "class": "resistor", "value": "100", "direction": null},
+    {"at": [0.757, 0.472], "class": "capacitor", "value": "-j40", "direction": null},
+    {"at": [0.638, 0.275], "class": "inductor", "value": "j50", "direction": null}
+  ],
+  "ac-three-mesh": [
+    {"at": [0.596, 0.187], "class": "inductor", "value": "j50", "direction": null},
+    {"at": [0.238, 0.433], "class": "capacitor", "value": "-j40", "direction": null},
+    {"at": [0.394, 0.691], "class": "resistor", "value": "40", "direction": null},
+    {"at": [0.468, 0.36], "class": "resistor", "value": "50", "direction": null},
+    {"at": [0.718, 0.659], "class": "capacitor", "value": "-j50", "direction": null},
+    {"at": [0.506, 0.548], "class": "voltage.ac", "value": "50:-45", "direction": "top"},
+    {"at": [0.607, 0.868], "class": "inductor", "value": "j75", "direction": null}
+  ],
+  "dc-flipped-source": [
+    {"at": [0.156, 0.524], "class": "voltage.dc", "value": "10", "direction": "bottom"},
+    {"at": [0.507, 0.516], "class": "resistor", "value": "3k", "direction": null},
+    {"at": [0.312, 0.199], "class": "resistor", "value": "2k", "direction": null},
+    {"at": [0.831, 0.514], "class": "current.dc", "value": "4m", "direction": "top"}
+  ],
+  "dc-sideways-source": [
+    {"at": [0.151, 0.543], "class": "voltage.dc", "value": "12", "direction": "top"},
+    {"at": [0.703, 0.223], "class": "voltage.dc", "value": "6", "direction": "right"},
+    {"at": [0.877, 0.536], "class": "resistor", "value": "3", "direction": null},
+    {"at": [0.514, 0.54], "class": "resistor", "value": "6", "direction": null},
+    {"at": [0.332, 0.227], "class": "resistor", "value": "4", "direction": null}
+  ],
+  "dc-wheatstone": [
+    {"at": [0.17, 0.511], "class": "voltage.dc", "value": "10", "direction": "top"},
+    {"at": [0.778, 0.316], "class": "resistor", "value": "200", "direction": null},
+    {"at": [0.532, 0.694], "class": "resistor", "value": "300", "direction": null},
+    {"at": [0.652, 0.509], "class": "resistor", "value": "50", "direction": null},
+    {"at": [0.526, 0.333], "class": "resistor", "value": "100", "direction": null},
+    {"at": [0.779, 0.698], "class": "resistor", "value": "400", "direction": null}
+  ]
+}

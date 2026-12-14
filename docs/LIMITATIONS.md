@@ -11,7 +11,7 @@ These matter most, because the result can look normal.
 | Problem | What happens | Cause |
 |---|---|---|
 | Missed wire crossings | Two wires that cross without a dot become one node. | Wires are only kept apart where YOLO finds the crossing, and it finds 58% of them. |
-| Source direction misread | The netlist has the sign wrong. If no + sign or arrow can be read, the result says so and takes the first node as +. | Image processing reads it, and the vision model's answer is used when the drawing is unclear. Signs written outside the circle are the hardest case. |
+| Source direction misread | The netlist has the sign wrong. If no + sign or arrow can be read, the result says so and takes the first node as +. A lone AC source drawn as a sine wave has no + side and gets no message. | Image processing reads it, and the vision model's answer is used when the drawing is unclear. Signs written outside the circle are the hardest case. |
 | AC and DC sources together | In AC mode a DC source counts as 0 V. | Needs superposition, or a separate DC run. |
 | Phasor with a prefix | `10k:30` runs as DC and drops the phase. | `detect_mode` only accepts plain numbers around the colon. |
 

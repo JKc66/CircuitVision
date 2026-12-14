@@ -2,6 +2,14 @@ import { createResource, createSignal, For, Show, onMount, onCleanup } from "sol
 import { getExamples } from "./api";
 import Hero from "./Hero";
 import Limits from "./Limits";
+import LoadingImage from "./LoadingImage";
+
+const SkeletonCard = () => (
+  <div class="ex-card" aria-hidden="true">
+    <div class="ex-thumb shimmer" />
+    <div class="ex-text"><i class="bar shimmer" /><i class="bar short shimmer" /></div>
+  </div>
+);
 
 const TOUCH = window.matchMedia("(pointer: coarse)").matches;
 
@@ -105,13 +113,13 @@ export default function Home(props) {
           <h2>Or try an example</h2>
           <span class="muted">Pre-loaded circuits (~5s).</span>
         </div>
-        <Show when={!examples.loading} fallback={<div class="gallery"><div class="ex-card skeleton" /><div class="ex-card skeleton" /><div class="ex-card skeleton" /></div>}>
+        <Show when={!examples.loading} fallback={<div class="gallery" aria-busy="true"><For each={Array(8)}>{() => <SkeletonCard />}</For></div>}>
           <div class="gallery">
             <For each={examples() || []}>
               {(ex) => (
                 <button class="ex-card" disabled={props.busy} onClick={() => props.onExample(ex)}>
                   <div class="ex-thumb">
-                    <img src={ex.image} alt={ex.title} loading="lazy" />
+                    <LoadingImage src={ex.image} alt={ex.title} />
                     <Show when={ex.cached}><span class="badge">~5s</span></Show>
                   </div>
                   <div class="ex-text">

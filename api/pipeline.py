@@ -242,8 +242,50 @@ def run_analysis(image_rgb: np.ndarray, on_stage=None):
     return summary, images, state
 
 
-def run_final_netlist(state: dict):
-    """Asks the vision model for component values (the 'Get Final Netlist' button)."""
+def match_known_values(state: dict, known: list):
+    """
+    Checked values of an example drawing, as a reply of the vision model would give them.
+
+    The numbers on the parts can change when the pipeline changes, so parts are matched by
+    where they are on the drawing. Returns None unless every part has its own match.
+    """
+    h, w = state["enum_img"].shape[:2]
+    parts, left = state.get("bbox_ids") or [], list(known)
+    if len(parts) != len(known):
+        return None
+    out = []
+    for b in parts:
+        x, y = (b["xmin"] + b["xmax"]) / 2 / w, (b["ymin"] + b["ymax"]) / 2 / h
+        near = min(left, key=lambda k: abs(k["at"][0] - x) + abs(k["at"][1] - y))
+        if abs(near["at"][0] - x) + abs(near["at"][1] - y) > 0.08:
+            return None
+        left.remove(near)
+        out.append({"id": str(b["id"]), **{k: near[k] for k in ("class", "value", "direction")}})
+    return out
+
+
+def direction_messages(netlist: list) -> list:
+    """Says which sources have a direction that the drawing doesn't show or that couldn't be read."""
+    sources = [line for line in netlist if line.get("component_type") in ("V", "I")]
+    unread, waves = [], []
+    for line in sources:
+        if not line.get("direction_read"):
+            sine = line["component_type"] == "V" and line.get("sine")
+            (waves if sine else unread).append(f"{line['component_type']}{line['component_num']}")
+    out = []
+    if unread:
+        out.append({"level": "warning", "text":
+                    f"No + sign or arrow could be read for {', '.join(unread)}. The first node is taken as +, "
+                    "or as the side current flows in from. Swap the two nodes if your drawing differs."})
+    if waves and len(sources) > 1:  # one sine source alone needs no direction
+        out.append({"level": "info", "text":
+                    f"{', '.join(waves)} {'is' if len(waves) == 1 else 'are'} drawn as a sine wave with no + side. "
+                    "With more than one source the direction matters, so check it: the first node is taken as +."})
+    return out
+
+
+def run_final_netlist(state: dict, labels: list | None = None):
+    """Asks the vision model for component values, unless `labels` already has them."""
     analyzer = load_analyzer()
     if analyzer is None:
         raise RuntimeError("The models could not be loaded.")
@@ -254,17 +296,14 @@ def run_final_netlist(state: dict):
         "enum_img": state["enum_img"],
         "bbox_ids": deepcopy(state["bbox_ids"]),
         "detailed_timings": {},
+        "known_labels": labels,
     }
     t0 = time.time()
     with st_shim.capture({"active_results": results}) as ctx:
         handle_final_netlist_generation(analyzer, results, log)
         messages = [m for m in ctx.messages if m["level"] != "success"]
-    unread = [f"{line['component_type']}{line['component_num']}" for line in results.get("netlist") or []
-              if line.get("component_type") in ("V", "I") and not line.get("direction_read")]
-    if unread and results.get("vlm_stage2_output"):
-        messages.append({"level": "warning", "text":
-                         f"No + sign or arrow could be read for {', '.join(unread)}. The first node is taken as +, "
-                         "or as the side current flows in from. Swap the two nodes if your drawing differs."})
+    if results.get("vlm_stage2_output"):
+        messages += direction_messages(results.get("netlist") or [])
     final = {
         "netlist_text": results.get("netlist_text"),
         "vlm_output": jsonable(results.get("vlm_stage2_output")),

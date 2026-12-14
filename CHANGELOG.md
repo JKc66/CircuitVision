@@ -228,4 +228,8 @@ Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXE
 *   **Examples:** four new circuits: three-mesh AC, flipped source, sideways source and Wheatstone bridge.
 *   **Phasor plot:** it now uses each phasor's real angle. Before, the plot dropped the imaginary part and drew every phasor along the horizontal axis; the numbers in the tables were right.
 *   **Phone layout:** all example cards and result tabs are visible without swiping, buttons are finger-sized, the limitation lists fold, and a simulation scrolls to its results.
+*   **Sine-wave sources:** `is_sine` recognises a sine wave inside a source. A lone AC source no longer gets the "No + sign" warning, and a + misread inside the wave is ignored.
+*   **Example values:** `examples/values.json` holds the checked values of every example, matched by position on the drawing. Examples never call the vision model, also after a `PIPELINE_VERSION` change. A new example needs an entry there.
+*   **Loading:** images hold their space and shimmer until they arrive, and photos are served as WebP. `ValueReader.jsx` shows the numbered parts while the model reads, then fills in the values.
+*   **Failed value requests** are no longer cached, so they can be retried.
 *   **Footer:** links to the team, the code, the docs and the tools the app is built with.

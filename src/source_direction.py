@@ -4,6 +4,7 @@ pixels of the symbol. No model and no network call.
 
 The symbol is turned so its two wires leave at the top and the bottom. Then "+" is
 where two strokes cross, "-" is one straight stroke, and an arrow is wider at its head.
+An AC source can have a sine wave instead, which is one bent stroke and has no direction.
 Several ways of cleaning the crop each vote, and without a clear winner the answer is None.
 """
 from collections import Counter
@@ -105,6 +106,27 @@ def _arrow(marks, box):
     return "top" if a > b else "bottom"
 
 
+def _wave(marks, box, inner):
+    """True for one long, narrow, bent stroke. + and - are two marks, and a + is as tall as it is wide."""
+    x, y, w, h = box
+    n, strokes, stats, centres = cv2.connectedComponentsWithStats(cv2.dilate(marks, np.ones((3, 3), np.uint8)))
+    edge = cv2.subtract(inner, cv2.erode(inner, np.ones((7, 7), np.uint8))) > 0
+    ys, xs = np.mgrid[:SIZE, :SIZE]
+    rim = np.hypot((xs - x) / w - 0.5, (ys - y) / h - 0.5) > 0.33  # a circle drawn twice leaves an arc here
+    at_edge, at_rim = (np.bincount(strokes[where], minlength=n) for where in (edge, rim))
+    found = [i for i in range(1, n) if at_edge[i] <= 0.15 * stats[i][4] and at_rim[i] <= 0.7 * stats[i][4]
+             and 0.15 < (centres[i][0] - x) / w < 0.85 and 0.15 < (centres[i][1] - y) / h < 0.85]
+    if not found:
+        return False
+    found.sort(key=lambda i: -stats[i][4])
+    if len(found) > 1 and stats[found[1]][4] > 0.2 * stats[found[0]][4]:
+        return False
+    stroke = (strokes == found[0]).astype(np.uint8)
+    (_, _), sides, _ = cv2.minAreaRect(np.argwhere(stroke).astype(np.float32))
+    pen = 2 * cv2.distanceTransform(stroke, cv2.DIST_L2, 5).max()
+    return max(sides) > 0.42 * max(w, h) and 1.4 * pen < min(sides) < 0.62 * max(sides)
+
+
 def upright(gray, box, first, second):
     """
     The symbol, turned so the wire that meets it at `first` leaves at the top.
@@ -129,10 +151,9 @@ def upright(gray, box, first, second):
     return cv2.warpAffine(gray, turn, (w, h), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE)
 
 
-def read_direction(gray, arrow=False):
-    """'top' or 'bottom': the side with +, or the side an arrow points to. None if unclear."""
+def _readings(gray):
+    """The marks inside the circle, its box and its inside, for each way of cleaning the crop."""
     gray = cv2.resize(gray, (SIZE, SIZE), interpolation=cv2.INTER_AREA if gray.shape[0] > SIZE else cv2.INTER_CUBIC)
-    votes = Counter()
     for window in (15, 25):
         for level in (0.7, 1.0):
             raw = _ink(gray, window, level)
@@ -143,8 +164,17 @@ def read_direction(gray, arrow=False):
                 box = cv2.boundingRect(disc)
                 for rim in (7, 13, 19):
                     inner = cv2.erode(disc, np.ones((rim, rim), np.uint8))
-                    marks = cv2.bitwise_and(mask, inner)
-                    votes[_arrow(marks, box) if arrow else _sign(marks, box, inner)] += 1
+                    yield cv2.bitwise_and(mask, inner), box, inner
+
+
+def is_sine(gray):
+    """True when the source has a sine wave in its circle, and so no + sign to find."""
+    return sum(_wave(*reading) for reading in _readings(gray)) >= MIN_VOTES
+
+
+def read_direction(gray, arrow=False):
+    """'top' or 'bottom': the side with +, or the side an arrow points to. None if unclear."""
+    votes = Counter(_arrow(marks, box) if arrow else _sign(marks, box, inner) for marks, box, inner in _readings(gray))
     top, bottom = votes["top"], votes["bottom"]
     if max(top, bottom) < MIN_VOTES or max(top, bottom) < 2.5 * min(top, bottom):
         return None

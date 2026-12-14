@@ -1,5 +1,7 @@
-import { createSignal, createMemo, createEffect, For, Show, Switch, Match } from "solid-js";
+import { createSignal, createMemo, createEffect, onCleanup, For, Show, Switch, Match } from "solid-js";
 import * as api from "./api";
+import LoadingImage from "./LoadingImage";
+import ValueReader from "./ValueReader";
 import { buildCircuitJsXml, buildSpiceFile } from "./circuitjs";
 
 const TABS = [
@@ -113,7 +115,7 @@ export default function Results(props) {
     <Show when={url(p.k)}>
       <figure class="figure">
         <button class="img-btn" onClick={() => setZoom(p.k)} aria-label={`Enlarge ${IMAGE_TITLES[p.k]}`}>
-          <img src={url(p.k)} alt={IMAGE_TITLES[p.k]} loading="lazy" />
+          <LoadingImage src={url(p.k)} size={r().image_sizes?.[p.k]} alt={IMAGE_TITLES[p.k]} />
         </button>
         <figcaption>{IMAGE_TITLES[p.k]}</figcaption>
       </figure>
@@ -285,6 +287,7 @@ function CodeBlock(props) {
 function NetlistTab(props) {
   const [loading, setLoading] = createSignal(false);
   const [err, setErr] = createSignal(null);
+  const [fresh, setFresh] = createSignal(null); // just arrived, being filled in by the reader
 
   const spice = createMemo(() =>
     buildSpiceFile(props.text, {
@@ -297,13 +300,25 @@ function NetlistTab(props) {
     setLoading(true);
     setErr(null);
     try {
-      props.setFinal(await api.getFinalNetlist(props.result.hash));
+      const final = await api.getFinalNetlist(props.result.hash);
+      if (open && final.vlm_output?.length && props.result.parts?.length) setFresh(final);
+      else showFinal(final);
     } catch (e) {
       setErr(e.message);
-    } finally {
       setLoading(false);
     }
   };
+  const showFinal = (final) => {
+    setLoading(false);
+    setFresh(null);
+    props.setFinal(final);
+  };
+  // Leaving the tab while the model reads, or while the values fill in, must not lose them.
+  let open = true;
+  onCleanup(() => {
+    open = false;
+    if (fresh()) props.setFinal(fresh());
+  });
 
   return (
     <>
@@ -315,7 +330,7 @@ function NetlistTab(props) {
             <div class="code empty-final">
               <div class="code-head"><span>Final netlist</span></div>
               <div class="final-cta">
-                <Show when={!loading()} fallback={<><div class="reader-anim" aria-hidden="true"><span /><span /><span /></div><p class="muted">Reading the component values…</p></>}>
+                <Show when={!loading()} fallback={<ValueReader result={props.result} values={fresh()?.vlm_output} onDone={() => showFinal(fresh())} />}>
                   <p class="muted">A vision model reads each value (like 10 Ω or 5 V) from the image.</p>
                   <button class="btn primary" onClick={getFinal}>Get component values</button>
                 </Show>
@@ -466,6 +481,11 @@ function SimTab(props) {
 
 function CircuitJsTab(props) {
   const [reloadCount, setReloadCount] = createSignal(1);
+  const [frameReady, setFrameReady] = createSignal(false);
+  const reload = () => {
+    setFrameReady(false);
+    setReloadCount((n) => n + 1);
+  };
   const cjs = createMemo(() => buildCircuitJsXml(props.text, { freqHz: Number(props.freq) || 60 }));
   const spice = createMemo(() =>
     buildSpiceFile(props.text, {
@@ -512,7 +532,7 @@ function CircuitJsTab(props) {
             </Show>
           </div>
           <div class="cjs-actions">
-            <button class="btn secondary small" onClick={() => setReloadCount((n) => n + 1)}>Reload viewer</button>
+            <button class="btn secondary small" onClick={reload}>Reload viewer</button>
             <a class="btn secondary small" href={cjs().url} target="_blank" rel="noopener">Open full screen ↗</a>
             <Show when={spice().errors.length === 0}>
               <button class="btn secondary small" onClick={() => downloadText(spice().filename, spice().text)}>
@@ -526,12 +546,17 @@ function CircuitJsTab(props) {
 
         <Show when={reloadCount()} keyed>
           {() => (
+            <div class="cjs-wrap" classList={{ shimmer: !frameReady() }} aria-busy={!frameReady()}>
             <iframe
               class="cjs-frame"
+              classList={{ ready: frameReady() }}
+              onLoad={() => setFrameReady(true)}
               src={cjs().embedUrl}
               title="Interactive CircuitJS1 Simulator"
               allow="clipboard-read; clipboard-write"
             />
+            <Show when={!frameReady()}><span class="cjs-wait muted small">Loading the simulator…</span></Show>
+            </div>
           )}
         </Show>
 

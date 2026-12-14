@@ -10,7 +10,7 @@ from .utils import (
     non_max_suppression_by_area
 )
 
-from .source_direction import read_direction, upright
+from .source_direction import is_sine, read_direction, upright
 
 # +++ SAM 2 Imports +++
 import torch
@@ -1889,6 +1889,9 @@ class CircuitAnalyzer():
                 for key, arrow in (('plus_node', False), ('arrow_node', True)):
                     side = read_direction(symbol, arrow=arrow)
                     line[key] = None if side is None else nodes[0] if side == 'top' else nodes[1]
+                line['sine'] = is_sine(symbol)
+                if line['sine']:
+                    line['plus_node'] = None  # the wave has no + sign, so one read here is a mistake
             except Exception as e:
                 print(f"Could not read the direction of {line.get('persistent_uid')}: {e}")
                 continue

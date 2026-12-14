@@ -1,5 +1,6 @@
 import { createSignal, createMemo, createEffect, onCleanup, For, Show } from "solid-js";
 import { QUESTIONS, shuffled } from "./quiz";
+import LoadingImage from "./LoadingImage";
 
 // Share of a typical run each stage takes (SAM 2 dominates on CPU).
 const WEIGHTS = { detect: 0.03, segment: 0.8, reclassify: 0.02, enrich: 0.03, annotate: 0.02, nodes: 0.06, netlist: 0.04 };
@@ -66,7 +67,7 @@ export default function WaitScreen(props) {
       <div class="wait-main">
         <div class="scan-frame">
           <Show when={props.preview} fallback={<div class="scan-placeholder" />}>
-            <img src={props.preview} alt="Your circuit" />
+            <LoadingImage src={props.preview} alt="Your circuit" eager />
           </Show>
           <div class="scan-grid" />
           <div class="scan-line" />

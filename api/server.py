@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -230,6 +231,7 @@ def worker():
                 job.stages_done[job.stage] = round(time.time() - job.stage_started, 2)
             summary["label"] = job.label
             cache.save(job.hash, summary, images, state)
+            fill_example(job.hash)
             job.status = "done"
             recent_durations.append(time.time() - job.started)
         except Exception as e:
@@ -250,6 +252,44 @@ def worker():
             job_queue.task_done()
 
 
+def fill_example(h):
+    """
+    Adds the component values to an example from examples/values.json, so the examples never
+    need the paid vision model. Does nothing for other images. Returns the final netlist or None.
+    """
+    ex = next((e for e in EXAMPLES if e["hash"] == h), None)
+    if ex is None or not ex.get("values") or not cache.has(h):
+        return None
+    with final_locks.setdefault(h, threading.Lock()):
+        done = cache.summary(h).get("final")
+        if done:
+            return done
+        try:
+            state = cache.state(h)
+            labels = pipeline.match_known_values(state, ex["values"])
+            if not labels:
+                log.error("The parts of example %s don't match examples/values.json", ex["id"])
+                return None
+            final, new_state = pipeline.run_final_netlist(state, labels)
+            cache.save_final(h, final, new_state)
+            return final
+        except Exception:
+            log.exception("Could not fill in example %s", ex["id"])
+            return None
+
+
+def warm_examples():
+    """Analyses the examples that aren't in the cache yet and fills in the rest."""
+    for ex in EXAMPLES:
+        if cache.has(ex["hash"]):
+            fill_example(ex["hash"])
+        else:
+            with open(os.path.join(EXAMPLES_DIR, ex["file"]), "rb") as f:
+                enqueue(ex["hash"], f.read(), ex["title"])
+
+
+final_locks = {}
+
 # --- app ---------------------------------------------------------------------
 app = FastAPI(title="CircuitVision", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -260,6 +300,8 @@ def load_examples():
         return []
     with open(p) as f:
         items = json.load(f)
+    with open(os.path.join(EXAMPLES_DIR, "values.json")) as f:
+        values = json.load(f)
     out = []
     for it in items:
         fp = os.path.join(EXAMPLES_DIR, it["file"])
@@ -267,7 +309,7 @@ def load_examples():
             continue
         with open(fp, "rb") as f:
             data = f.read()
-        it = dict(it, hash=image_hash(data))
+        it = dict(it, hash=image_hash(data), values=values.get(it["id"]))
         out.append(it)
     return out
 
@@ -286,11 +328,7 @@ def startup():
     threading.Thread(target=worker, daemon=True, name="pipeline-worker").start()
     threading.Thread(target=pipeline.load_analyzer, daemon=True, name="model-loader").start()
     if os.environ.get("CV_WARM_EXAMPLES", "1") == "1":
-        # Queue examples that have no cached result yet, so visitors get them instantly.
-        for ex in EXAMPLES:
-            if not cache.has(ex["hash"]):
-                with open(os.path.join(EXAMPLES_DIR, ex["file"]), "rb") as f:
-                    enqueue(ex["hash"], f.read(), ex["title"])
+        threading.Thread(target=warm_examples, daemon=True, name="example-warmer").start()
 
 
 def enqueue(h, data, label):
@@ -305,13 +343,47 @@ def enqueue(h, data, label):
     return job
 
 
+# Photos are 10 to 20 times smaller as WebP. Line drawings and masks are already small as PNG.
+WEBP_IMAGES = {"annotated_image", "enum_img", "original_image", "yolo_raw_image"}
+# The classes that enumerate_components doesn't number (CircuitAnalyzer.non_components).
+UNNUMBERED = {"text", "junction", "crossover", "vss", "explanatory", "circuit"}
+
+
+def webp_copy(src, dst, max_width=None):
+    """Writes a WebP copy of an image once, and returns its path."""
+    if not os.path.exists(dst):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with Image.open(src) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            if max_width and im.width > max_width:
+                im = im.resize((max_width, round(im.height * max_width / im.width)), Image.LANCZOS)
+            tmp = f"{dst}.{uuid.uuid4().hex}.tmp"
+            im.save(tmp, "WEBP", quality=82)
+        os.replace(tmp, dst)
+    return dst
+
+
+def image_size(path):
+    try:
+        with Image.open(path) as im:  # reads the header only
+            return list(im.size)
+    except OSError:
+        return None
+
+
 def result_payload(h):
     s = cache.summary(h)
     if s is None:
         return None
     s = dict(s)
     s["hash"] = h
-    s["image_urls"] = {k: f"/api/results/{h}/img/{k}.png" for k in s.get("images", [])}
+    names = s.get("images", [])
+    s["image_urls"] = {k: f"/api/results/{h}/img/{k}.{'webp' if k in WEBP_IMAGES else 'png'}" for k in names}
+    # Lets the page hold each image's space before it loads.
+    s["image_sizes"] = {k: image_size(cache.image_path(h, k)) for k in names}
+    # The parts as numbered on enum_img, which is what the vision model is asked about.
+    parts = [c for c in s.get("components", []) if c["class"] not in UNNUMBERED]
+    s["parts"] = [{"n": i, "class": c["class"], "box": c["box"]} for i, c in enumerate(parts, 1)]
     return s
 
 
@@ -348,8 +420,19 @@ def health():
 @app.get("/api/examples")
 def examples():
     return [{"id": e["id"], "title": e["title"], "note": e.get("note", ""),
-             "credit": e.get("credit", ""), "image": f"/examples/{e['file']}",
+             "credit": e.get("credit", ""), "image": f"/api/examples/{e['id']}.webp?v={e['hash'][:8]}",
              "cached": cache.has(e["hash"])} for e in EXAMPLES]
+
+
+@app.get("/api/examples/{example_id}.webp")
+def example_thumb(example_id: str):
+    ex = next((e for e in EXAMPLES if e["id"] == example_id), None)
+    if ex is None:
+        raise HTTPException(404)
+    p = webp_copy(os.path.join(EXAMPLES_DIR, ex["file"]),
+                  os.path.join(CACHE_DIR, "thumbs", f"{ex['hash']}.webp"), max_width=800)
+    return FileResponse(p, media_type="image/webp",
+                        headers={"Cache-Control": "public, max-age=604800, immutable"})
 
 
 @app.post("/api/analyze")
@@ -417,18 +500,17 @@ def get_result(h: str):
     return r
 
 
-@app.get("/api/results/{h}/img/{name}.png")
-def get_image(h: str, name: str):
-    if not HASH_RE.match(h) or not IMG_RE.match(name):
+@app.get("/api/results/{h}/img/{name}.{ext}")
+def get_image(h: str, name: str, ext: str):
+    if not HASH_RE.match(h) or not IMG_RE.match(name) or ext not in ("png", "webp"):
         raise HTTPException(404)
     p = cache.image_path(h, name)
     if not os.path.exists(p):
         raise HTTPException(404)
-    return FileResponse(p, media_type="image/png",
+    if ext == "webp":
+        p = webp_copy(p, p[:-len("png")] + "webp")
+    return FileResponse(p, media_type=f"image/{ext}",
                         headers={"Cache-Control": "public, max-age=86400, immutable"})
-
-
-final_locks = {}
 
 
 @app.post("/api/results/{h}/final")
@@ -440,6 +522,9 @@ def final_netlist(h: str, request: Request):
         raise HTTPException(404, "Analyse the image first.")
     if s.get("final"):
         return s["final"]
+    known = fill_example(h)
+    if known:
+        return known
     lock = final_locks.setdefault(h, threading.Lock())
     with lock:  # two clicks on the same image make one model call
         s = cache.summary(h)
@@ -458,7 +543,8 @@ def final_netlist(h: str, request: Request):
         except Exception:
             log.exception("Final netlist failed")
             raise HTTPException(502, "The value reader didn't answer. Try again in a moment.")
-        cache.save_final(h, final, new_state)
+        if final.get("vlm_output"):  # a failed read isn't kept, so it can be tried again
+            cache.save_final(h, final, new_state)
         return final
 
 

@@ -10,6 +10,8 @@ What was fixed, how it works now and how it was checked. What still doesn't work
 | SPICE reads `M` as milli, so 5 V across `1M` gave 5000 A | Resistor values in mega are written as `1Meg`. `1M` typed by hand works too. | 5 V across `1M` gives 5 µA |
 | Wires that cross without a dot became one node | Where YOLO finds a crossing, the two wires are kept apart | 7 photos with crossings: all 7 were wrong before, and all 7 are right now |
 | Source direction was never read: + was assumed to be on the side away from ground | Image processing finds the + sign or the arrow inside the source, and that sets the node order | 226 of 254 readings right, 28 not sure, none wrong |
+| An AC source drawn as a sine wave got a warning that its + sign couldn't be read, but a sine wave has none | The sine wave is recognised, and a circuit with one such source gets no message | 41 of 50 sine waves found, and none of 172 other sources mistaken for one |
+| Three examples had lost their saved values, so opening them offered a paid model call | The checked values are in `examples/values.json` and are filled in without the model | All 8 examples come out complete from an empty cache with no API key |
 
 ### Crossing wires
 
@@ -40,11 +42,16 @@ The sources are 117 from CGHD and 10 from our own circuits. The rules were adjus
 
 When it isn't sure, and for batteries and diodes, the direction comes from Gemini's answer in the value request: 25 of 27 right in our test. If neither can read it, the result names the source and takes its first node as +.
 
+**Sine waves.** A sine wave is one long, bent stroke, while + and − are two separate marks. A sine wave has no direction, so a lone AC source needs none and gets no message. With more than one source the direction changes the answer, so the result says which source to check. The 50 sine waves and the 172 other sources are from CGHD, and the limits were set on part of them. The 9 that were missed still get the warning.
+
 The code is `src/source_direction.py`, and `read_source_directions` and `set_direction` in `src/circuit_analyzer.py`.
 
 ## Also changed
 
 - Four new examples on the homepage: a three-mesh AC circuit, a flipped source, a sideways source and a Wheatstone bridge.
+- Images hold their place and shimmer until they load, and photos are sent as WebP, about a tenth of the size.
+- While the vision model reads the values, the page shows a tour of the numbered parts on your drawing, then fills the values in one by one.
+- A value request that failed isn't saved any more, so it can be tried again.
 - `ecosystem.config.js` starts the server with PM2, so the setup is in the repo. Secrets stay in `.env`.
 - The value reader can use a model on OpenRouter or Groq, set with `CV_VALUE_MODEL`.
 

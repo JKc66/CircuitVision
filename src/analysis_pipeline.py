@@ -360,7 +360,7 @@ def handle_final_netlist_generation(current_analyzer, active_results_dict, app_l
         
         try:
             app_logger.debug("Calling Gemini for component labeling using (potentially cropped) enumerated image...")
-            gemini_info = read_component_labels(enum_img) 
+            gemini_info = active_results_dict.get('known_labels') or read_component_labels(enum_img)
             app_logger.debug(f"Received information for {len(gemini_info) if gemini_info else 0} components from Gemini")
             app_logger.info(f"GEMINI BARE OUTPUT (gemini_info): {gemini_info}")
             active_results_dict['vlm_stage2_output'] = gemini_info
