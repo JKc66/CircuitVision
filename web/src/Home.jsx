@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Loading, onSettled, Repeat, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Loading, onSettled, Repeat, Show } from "solid-js";
 import { getExamples } from "./api";
 import Hero from "./Hero";
 import Limits from "./Limits";
@@ -11,12 +11,25 @@ const SkeletonCard = () => (
   </div>
 );
 
+const CameraIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </svg>
+);
+
 const TOUCH = window.matchMedia("(pointer: coarse)").matches;
+const MOBILE =
+  /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent));
+const NATIVE_CAMERA = MOBILE || !navigator.mediaDevices?.getUserMedia;
 
 export default function Home(props) {
   const examples = createMemo(() => getExamples().catch(() => []));
   const [drag, setDrag] = createSignal(false);
   const [cameraOpen, setCameraOpen] = createSignal(false);
+  const fileInputId = createUniqueId();
+  const camInputId = createUniqueId();
   let input;
   let cameraInput;
 
@@ -31,12 +44,18 @@ export default function Home(props) {
 
   const openCamera = (e) => {
     e?.stopPropagation();
-    const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if (isMobile || !navigator.mediaDevices?.getUserMedia) {
+    if (NATIVE_CAMERA) {
       cameraInput.click();
       return;
     }
     setCameraOpen(true);
+  };
+
+  const onActionKeyDown = (target) => (e) => {
+    if (!props.busy && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      target()?.click();
+    }
   };
 
   return (
@@ -53,23 +72,11 @@ export default function Home(props) {
             setDrag(false);
             props.onFile(e.dataTransfer.files?.[0]);
           }}
-          onClick={() => input.click()}
+          onClick={(e) => {
+            if (TOUCH || e.target.closest(".drop-actions")) return;
+            input.click();
+          }}
         >
-          <input
-            ref={input}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            hidden
-            onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
-          />
-          <input
-            ref={cameraInput}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
-          />
           <div class="drop-icon" aria-hidden="true">
             <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M6 30v10h36V30" />
@@ -81,33 +88,81 @@ export default function Home(props) {
             {TOUCH ? "Pick a file or take a photo of a drawing" : "Drop, paste, pick a file, or snap a hand-drawn circuit"} (JPG, PNG, WebP up to 8 MB).
           </p>
           <div class="drop-actions">
-            <button
-              type="button"
+            <label
+              for={fileInputId}
               class="btn primary small btn-icon"
-              disabled={props.busy}
-              onClick={(e) => { e.stopPropagation(); input.click(); }}
+              role="button"
+              tabindex={props.busy ? -1 : 0}
+              aria-disabled={props.busy || undefined}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (props.busy) e.preventDefault();
+              }}
+              onKeyDown={onActionKeyDown(() => input)}
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" />
                 <path d="M12 15V4M7 9l5-5 5 5" />
               </svg>
               <span>Choose image</span>
-            </button>
-            <button
-              type="button"
-              class="btn secondary small btn-icon"
-              disabled={props.busy}
-              onClick={openCamera}
+            </label>
+            <Show
+              when={NATIVE_CAMERA}
+              fallback={
+                <button
+                  type="button"
+                  class="btn secondary small btn-icon"
+                  disabled={props.busy}
+                  onClick={openCamera}
+                >
+                  <CameraIcon />
+                  <span>Open camera</span>
+                </button>
+              }
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" />
-                <circle cx="12" cy="13" r="3.5" />
-              </svg>
-              <span>Open camera</span>
-            </button>
+              <label
+                for={camInputId}
+                class="btn secondary small btn-icon"
+                role="button"
+                tabindex={props.busy ? -1 : 0}
+                aria-disabled={props.busy || undefined}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (props.busy) e.preventDefault();
+                }}
+                onKeyDown={onActionKeyDown(() => cameraInput)}
+              >
+                <CameraIcon />
+                <span>Open camera</span>
+              </label>
+            </Show>
           </div>
         </section>
       </div>
+
+      <input
+        ref={input}
+        id={fileInputId}
+        class="file-input"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        tabindex="-1"
+        aria-hidden="true"
+        disabled={props.busy}
+        onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
+      />
+      <input
+        ref={cameraInput}
+        id={camInputId}
+        class="file-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        tabindex="-1"
+        aria-hidden="true"
+        disabled={props.busy}
+        onChange={(e) => { props.onFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
+      />
 
       <section class="examples">
         <div class="section-head">
@@ -148,7 +203,7 @@ export default function Home(props) {
         <CameraModal
           onClose={() => setCameraOpen(false)}
           onCapture={(file) => { setCameraOpen(false); props.onFile(file); }}
-          onFallback={() => { setCameraOpen(false); cameraInput.click(); }}
+          onFallback={() => { setCameraOpen(false); input.click(); }}
         />
       </Show>
     </div>
