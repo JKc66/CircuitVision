@@ -32,8 +32,8 @@ def perform_dc_spice_analysis(current_netlist_content, app_logger):
                 
                 is_problematic_for_dc = False
                 if component_char in ['C', 'L'] and len(parts) >= 4:
-                    value_part = parts[3]
-                    if value_part.startswith('j') or value_part.startswith('-j'):
+                    value_lower = parts[3].lower()
+                    if value_lower.startswith('j') or value_lower.startswith('-j') or value_lower.endswith('j'):
                         is_problematic_for_dc = True
                 
                 if is_problematic_for_dc:
@@ -144,18 +144,27 @@ def perform_ac_spice_analysis(active_results_data, analyzer_instance, current_ac
                 elif component_type_prefix == 'C':
                     val_lower = original_value.lower()
                     component_name_debug = f"{component_type_prefix}{line_dict.get('component_num','')}"
+                    Xc, parsed_Xc = None, False
                     if val_lower.startswith("-j"):
                         try:
                             reactance_str = val_lower[2:]
                             Xc = float(reactance_str) if reactance_str else 1.0
-                            if Xc <= 0 or current_ac_frequency_hz <= 0:
-                                app_logger.warning(f"Invalid Xc ({Xc}) or freq ({current_ac_frequency_hz}Hz) for {component_name_debug}. Using original: '{original_value}'")
-                            else:
-                                capacitance = 1 / (2 * np.pi * current_ac_frequency_hz * Xc)
-                                line_dict['value'] = capacitance
-                                app_logger.info(f"Processed Capacitor {component_name_debug}: original='{original_value}', Xc={Xc}, freq={current_ac_frequency_hz}Hz, C={capacitance:.4e}F")
+                            parsed_Xc = True
                         except ValueError:
                             app_logger.warning(f"Could not parse Xc from '{original_value}' for {component_name_debug}. Using original.")
+                    elif val_lower.endswith("j") and len(val_lower) > 1:
+                        try:
+                            Xc = abs(float(val_lower[:-1]))
+                            parsed_Xc = True
+                        except ValueError:
+                            app_logger.warning(f"Could not parse Xc from '{original_value}' (Xcj format) for {component_name_debug}. Using original.")
+                    if parsed_Xc and Xc is not None:
+                        if Xc <= 0 or current_ac_frequency_hz <= 0:
+                            app_logger.warning(f"Invalid Xc ({Xc}) or freq ({current_ac_frequency_hz}Hz) for {component_name_debug}. Using original: '{original_value}'")
+                        else:
+                            capacitance = 1 / (2 * np.pi * current_ac_frequency_hz * Xc)
+                            line_dict['value'] = capacitance
+                            app_logger.info(f"Processed Capacitor {component_name_debug}: original='{original_value}', Xc={Xc}, freq={current_ac_frequency_hz}Hz, C={capacitance:.4e}F")
                 elif component_type_prefix == 'L':
                     val_lower = original_value.lower()
                     component_name_debug = f"{component_type_prefix}{line_dict.get('component_num','')}"

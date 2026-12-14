@@ -217,11 +217,11 @@ The gallery lives in `examples/examples.json` and covers core Circuits 1 topics:
 | Example | Description |
 |---|---|
 | Hand-drawn DC circuit | 5 V source, 3 Ω & 10 Ω resistors, and 2 A current source drawn on paper |
-| DC series-parallel resistors | 12 V source driving 4 Ω in series with 6 Ω ∥ 12 Ω (`tools/generate_examples.py`) |
-| Two-source DC superposition | 12 V and 6 V sources feeding a 4 Ω / 6 Ω / 2 Ω tee network (`tools/generate_examples.py`) |
-| AC steady-state RLC circuit | 10∠0° V source driving 100 Ω, j50 Ω, and -j40 Ω in series (`tools/generate_examples.py`) |
+| DC series-parallel resistors | Hand-drawn 12 V source driving 4 Ω in series with 6 Ω ∥ 12 Ω |
+| Two-source DC superposition | Hand-drawn 12 V and 6 V sources feeding a 4 Ω / 6 Ω / 2 Ω tee network |
+| AC steady-state RLC circuit | Hand-drawn on lined paper: 10∠0° V source driving 100 Ω, 50j Ω, and -40j Ω |
 
-Regenerate the schematic PNGs with `python tools/generate_examples.py`. To try additional Wikimedia Commons candidates, add file names to `CANDIDATES` in `tools/prepare_examples.py` and run `fetch` / `test`.
+Use `python tools/generate_examples.py` if you want clean computer-drawn reference PNGs, or `tools/prepare_examples.py` to fetch and test Wikimedia Commons candidates.
 
 ## Training code
 
