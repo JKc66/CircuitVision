@@ -84,7 +84,7 @@ export default function Home(props) {
         <div class="step"><b>1</b><span>YOLOv11 finds each component.</span></div>
         <div class="step"><b>2</b><span>SAM 2 traces the wires.</span></div>
         <div class="step"><b>3</b><span>Nodes become a SPICE netlist.</span></div>
-        <div class="step"><b>4</b><span>A vision model reads the values, and ngspice simulates it.</span></div>
+        <div class="step"><b>4</b><span>A vision model reads the values, then ngspice &amp; CircuitJS1 simulate it.</span></div>
       </section>
     </div>
   );

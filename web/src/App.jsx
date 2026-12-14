@@ -217,7 +217,7 @@ export default function App() {
       </main>
 
       <footer class="footer">
-        <span>YOLOv11 + SAM 2 + a vision LLM + ngspice</span>
+        <span>YOLOv11 + SAM 2 + a vision LLM + ngspice + CircuitJS1</span>
         <span>Demo limits apply, so please be gentle.</span>
       </footer>
     </div>

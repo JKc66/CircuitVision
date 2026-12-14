@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <em>From picture to simulation. CircuitVision reads a photo or drawing of an electrical circuit, writes its SPICE netlist and simulates it.</em>
+  <em>From picture to simulation. CircuitVision reads a photo or drawing of an electrical circuit, writes its SPICE netlist, simulates it with ngspice, and opens it interactively in CircuitJS1.</em>
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@
 
 ## Overview
 
-CircuitVision turns images of **electrical circuits** (hand-drawn, photographed or from schematics) into SPICE netlists and gives you the circuit's operating point. It chains **fine-tuned and custom-adapted models**: **YOLOv11** finds the components, an **adapted SAM 2 (Segment Anything Model 2)** traces the wires, custom node analysis connects them, and a **Gemini** vision model reads the component values.
+CircuitVision turns images of **electrical circuits** (hand-drawn, photographed or from schematics) into SPICE netlists, gives you the circuit's operating point, and lets you edit and simulate the circuit interactively in **CircuitJS1**. It chains **fine-tuned and custom-adapted models**: **YOLOv11** finds the components, an **adapted SAM 2 (Segment Anything Model 2)** traces the wires, custom node analysis connects them, and a **Gemini** vision model reads the component values.
 
 The goal is to automate the tedious manual transcription of circuits, so engineers, students and hobbyists can digitise, understand and simulate them quickly.
 
@@ -111,7 +111,7 @@ The goal is to automate the tedious manual transcription of circuits, so enginee
 1. A *valueless* netlist is written from the detected components and how they connect.
 2. An image with each component numbered is sent to a Gemini vision model (through OpenRouter), which reads each component's type and value (10 kΩ, 100 µF, 12 V…) and cross-checks YOLO's classes. The result is filtered into a SPICE-ready netlist.
 
-**Simulation.** DC operating point or AC analysis at a chosen frequency, run with ngspice through PySpice.
+**Simulation & interactive viewer.** DC operating point or AC analysis at a chosen frequency, run with ngspice through PySpice. You can also download a standard `.cir` SPICE netlist or open the circuit inside an embedded **Falstad CircuitJS1** viewer (complete with live oscilloscopes, parameter sliders, schematic editing, and KiCad/SPICE export).
 
 ## The demo
 
@@ -202,10 +202,10 @@ api/            FastAPI server, queue, cache, limits, Streamlit stand-in
   server.py       routes, rate limits, job queue, disk cache
   pipeline.py     runs src/ in the original app's step order
   st_shim.py      fake `streamlit` module that captures st.* output
-web/            Solid.js + Vite page (web/dist is the built page)
+web/            Solid.js + Vite page (including `circuitjs.js` for CircuitJS1 XML & `.cir` export; `web/dist` is the built page)
 src/            the CircuitVision pipeline (detection, SAM 2, nodes, netlist, SPICE)
 examples/       example gallery (examples.json + images)
-tools/          prepare_examples.py: fetch and test example candidates
+tools/          generate_examples.py (Circuits 1 PNGs) and prepare_examples.py (Wikimedia Commons candidates)
 models/         configs/ is tracked; weights come from download_models.py
 static/         images and figures for the README
 ```
