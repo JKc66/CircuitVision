@@ -12,11 +12,12 @@
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.2.5",
+    "@solidjs/web": "^2.0.5",
     "lz-string": "^1.5.0",
-    "solid-js": "1.9.21"
+    "solid-js": "^2.0.5"
   },
   "devDependencies": {
-    "vite": "8.4.2",
-    "vite-plugin-solid": "2.11.17"
+    "@solidjs/vite-plugin": "^3.0.1",
+    "vite": "^8.4.3"
   }
 }

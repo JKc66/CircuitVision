@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import LoadingImage from "./LoadingImage";
 
 const STEP = 1500; // how long the lens stays on a part
@@ -61,26 +61,29 @@ export default function ValueReader(props) {
     return props.values ? out : null;
   });
 
-  const timer = setInterval(() => {
-    const t = performance.now();
-    if (!values()) {
-      setSeconds(Math.floor((t - started) / 1000));
-      if (t > nextMove && parts().length) {
-        setAt((at() + 1) % parts().length);
-        nextMove = t + STEP;
+  onSettled(() => {
+    const timer = setInterval(() => {
+      const t = performance.now();
+      if (!values()) {
+        setSeconds(Math.floor((t - started) / 1000));
+        if (t > nextMove && parts().length) {
+          setAt((at() + 1) % parts().length);
+          nextMove = t + STEP;
+        }
+      } else if (shown() < parts().length) {
+        if (t > nextReveal) {
+          const next = shown() + 1;
+          setAt(shown());
+          setShown(next);
+          nextReveal = t + (next === parts().length ? 900 : REVEAL);
+        }
+      } else if (!finished && t > nextReveal) {
+        finished = true;
+        props.onDone();
       }
-    } else if (shown() < parts().length) {
-      if (t > nextReveal) {
-        setAt(shown());
-        setShown(shown() + 1);
-        nextReveal = t + (shown() === parts().length ? 900 : REVEAL);
-      }
-    } else if (!finished && t > nextReveal) {
-      finished = true;
-      props.onDone();
-    }
-  }, 60);
-  onCleanup(() => clearInterval(timer));
+    }, 60);
+    return () => clearInterval(timer);
+  });
 
   const pick = (i) => {
     if (values()) return;
@@ -116,7 +119,7 @@ export default function ValueReader(props) {
   };
 
   return (
-    <div class="reader" classList={{ filling: !!values() }}>
+    <div class={["reader", { filling: !!values() }]}>
       <p class="sr-only" role="status">{values() ? "Values read." : "Reading the component values."}</p>
       <Show when={part()} fallback={<p class="muted small">Reading the component values…</p>}>
         <div class="reader-stage" style={{ "max-width": `${Math.round((300 * size()[0]) / size()[1])}px` }}>
@@ -128,7 +131,7 @@ export default function ValueReader(props) {
                 type="button"
                 class="reader-spot"
                 style={place(p.box, 4)}
-                tabIndex={-1}
+                tabindex={-1}
                 aria-label={`Look at part ${p.n}, ${name(p.class)}`}
                 onClick={() => pick(i())}
               />
@@ -159,7 +162,7 @@ export default function ValueReader(props) {
               const v = () => (values() && i() < shown() ? values()[p.n] : null);
               return (
                 <li>
-                  <button type="button" classList={{ on: at() === i(), read: !!v() }} onClick={() => pick(i())}>
+                  <button type="button" class={{ on: at() === i(), read: !!v() }} onClick={() => pick(i())}>
                     <b>{p.n}</b>
                     <span>{name(v()?.class || p.class)}</span>
                     <Show when={values() && i() < shown()} fallback={<i class="reader-blank" aria-hidden="true" />}>

@@ -1,4 +1,4 @@
-import { createSignal, createMemo, createEffect, onCleanup, For, Show, Switch, Match } from "solid-js";
+import { createSignal, createMemo, onSettled, For, Show, Switch, Match } from "solid-js";
 import * as api from "./api";
 import LoadingImage from "./LoadingImage";
 import ValueReader from "./ValueReader";
@@ -57,40 +57,22 @@ const pretty = (cls) => (cls || "").replace(/[._]/g, " ");
 export default function Results(props) {
   const [tab, setTab] = createSignal("overview");
   const [zoom, setZoom] = createSignal(null);
-  const [final, setFinal] = createSignal(props.result.final || null);
   const [copied, setCopied] = createSignal(false);
   const r = () => props.result;
+  const [final, setFinal] = createSignal(() => (r().hash, r().final || null));
   const baseNetlist = () => final()?.netlist_text || r().netlist_valueless || "";
-  const [netlistText, setNetlistText] = createSignal(baseNetlist());
-  const [userEdited, setUserEdited] = createSignal(false);
-  const [freq, setFreq] = createSignal(60);
-
-  createEffect((prevHash) => {
-    const h = r().hash;
-    if (prevHash !== undefined && prevHash !== h) {
-      setFinal(r().final || null);
-      setUserEdited(false);
-      setNetlistText(r().final?.netlist_text || r().netlist_valueless || "");
-      setFreq(60);
-    }
-    return h;
-  });
-
-  createEffect(() => {
-    const f = final();
-    if (f?.netlist_text && !userEdited()) {
-      setNetlistText(f.netlist_text);
-    }
-  });
+  const [userEdited, setUserEdited] = createSignal(() => (r().hash, false));
+  const [editedText, setEditedText] = createSignal("");
+  const [freq, setFreq] = createSignal(() => (r().hash, 60));
+  const netlistText = () => (userEdited() ? editedText() : baseNetlist());
 
   const onTextChange = (val) => {
     setUserEdited(true);
-    setNetlistText(val);
+    setEditedText(val);
   };
 
   const resetText = () => {
     setUserEdited(false);
-    setNetlistText(baseNetlist());
   };
 
   const edited = () => netlistText().trim() !== baseNetlist().trim();
@@ -148,7 +130,7 @@ export default function Results(props) {
       <div class="tabs" role="tablist">
         <For each={TABS}>
           {([key, label]) => (
-            <button role="tab" aria-selected={tab() === key} classList={{ active: tab() === key }} onClick={() => setTab(key)}>
+            <button role="tab" aria-selected={tab() === key} class={{ active: tab() === key }} onClick={() => setTab(key)}>
               {label}
             </button>
           )}
@@ -315,7 +297,7 @@ function NetlistTab(props) {
   };
   // Leaving the tab while the model reads, or while the values fill in, must not lose them.
   let open = true;
-  onCleanup(() => {
+  onSettled(() => () => {
     open = false;
     if (fresh()) props.setFinal(fresh());
   });
@@ -545,11 +527,10 @@ function CircuitJsTab(props) {
         <For each={cjs().warnings}>{(w) => <p class="note warning">{w}</p>}</For>
 
         <Show when={reloadCount()} keyed>
-          {() => (
-            <div class="cjs-wrap" classList={{ shimmer: !frameReady() }} aria-busy={!frameReady()}>
+          {(_k) => (
+            <div class={["cjs-wrap", { shimmer: !frameReady() }]} aria-busy={!frameReady()}>
             <iframe
-              class="cjs-frame"
-              classList={{ ready: frameReady() }}
+              class={["cjs-frame", { ready: frameReady() }]}
               onLoad={() => setFrameReady(true)}
               src={cjs().embedUrl}
               title="Interactive CircuitJS1 Simulator"

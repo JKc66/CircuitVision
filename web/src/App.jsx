@@ -1,4 +1,4 @@
-import { createSignal, onMount, onCleanup, Show, Switch, Match } from "solid-js";
+import { createSignal, onSettled, Show, Switch, Match } from "solid-js";
 import * as api from "./api";
 import Home from "./Home";
 import WaitScreen from "./WaitScreen";
@@ -31,7 +31,6 @@ export default function App() {
     if (pollTimer) clearTimeout(pollTimer);
     pollTimer = null;
   };
-  onCleanup(stopPolling);
 
   const showResult = (r) => {
     stopPolling();
@@ -177,11 +176,14 @@ export default function App() {
     setResult(null);
   };
 
-  onMount(() => {
+  onSettled(() => {
     loadFromUrl();
     window.addEventListener("popstate", loadFromUrl);
+    return () => {
+      window.removeEventListener("popstate", loadFromUrl);
+      stopPolling();
+    };
   });
-  onCleanup(() => window.removeEventListener("popstate", loadFromUrl));
 
   return (
     <div class="app">

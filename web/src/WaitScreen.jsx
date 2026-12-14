@@ -1,4 +1,4 @@
-import { createSignal, createMemo, createEffect, onCleanup, For, Show } from "solid-js";
+import { createSignal, createMemo, createEffect, onSettled, For, Show } from "solid-js";
 import { QUESTIONS, shuffled } from "./quiz";
 import LoadingImage from "./LoadingImage";
 
@@ -21,19 +21,19 @@ function fmt(s) {
 
 export default function WaitScreen(props) {
   const [now, setNow] = createSignal(performance.now());
-  const tick = setInterval(() => setNow(performance.now()), 100);
-  onCleanup(() => clearInterval(tick));
+  onSettled(() => {
+    const tick = setInterval(() => setNow(performance.now()), 100);
+    return () => clearInterval(tick);
+  });
 
   // Track when the current stage started, on this device.
   const [stageStart, setStageStart] = createSignal(performance.now());
-  let lastStage = null;
-  createEffect(() => {
-    const s = props.job?.stage;
-    if (s !== lastStage) {
-      lastStage = s;
-      setStageStart(performance.now());
+  createEffect(
+    () => props.job?.stage,
+    (s, prev) => {
+      if (s !== prev) setStageStart(performance.now());
     }
-  });
+  );
 
   const status = () => props.job?.status || "queued";
   const stages = () => props.job?.stages || [];
@@ -184,11 +184,10 @@ function Quiz() {
         <For each={q().a}>
           {(a, idx) => (
             <button
-              class="answer"
-              classList={{
+              class={["answer", {
                 right: picked() !== null && idx() === q().c,
                 wrong: picked() === idx() && idx() !== q().c,
-              }}
+              }]}
               onClick={() => pick(idx())}
             >
               {a}

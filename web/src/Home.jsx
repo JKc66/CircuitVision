@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Show, onMount, onCleanup } from "solid-js";
+import { createMemo, createSignal, For, Loading, onSettled, Repeat, Show } from "solid-js";
 import { getExamples } from "./api";
 import Hero from "./Hero";
 import Limits from "./Limits";
@@ -14,7 +14,7 @@ const SkeletonCard = () => (
 const TOUCH = window.matchMedia("(pointer: coarse)").matches;
 
 export default function Home(props) {
-  const [examples] = createResource(getExamples);
+  const examples = createMemo(() => getExamples().catch(() => []));
   const [drag, setDrag] = createSignal(false);
   const [cameraOpen, setCameraOpen] = createSignal(false);
   let input;
@@ -24,8 +24,10 @@ export default function Home(props) {
     const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
     if (item) props.onFile(item.getAsFile());
   };
-  onMount(() => window.addEventListener("paste", onPaste));
-  onCleanup(() => window.removeEventListener("paste", onPaste));
+  onSettled(() => {
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  });
 
   const openCamera = (e) => {
     e?.stopPropagation();
@@ -43,8 +45,7 @@ export default function Home(props) {
         <Hero />
 
         <section
-          class="dropzone"
-          classList={{ drag: drag(), busy: props.busy }}
+          class={["dropzone", { drag: drag(), busy: props.busy }]}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => {
@@ -113,7 +114,7 @@ export default function Home(props) {
           <h2>Or try an example</h2>
           <span class="muted">Pre-loaded circuits (~5s).</span>
         </div>
-        <Show when={!examples.loading} fallback={<div class="gallery" aria-busy="true"><For each={Array(8)}>{() => <SkeletonCard />}</For></div>}>
+        <Loading fallback={<div class="gallery" aria-busy="true"><Repeat count={8}>{() => <SkeletonCard />}</Repeat></div>}>
           <div class="gallery">
             <For each={examples() || []}>
               {(ex) => (
@@ -131,7 +132,7 @@ export default function Home(props) {
               )}
             </For>
           </div>
-        </Show>
+        </Loading>
       </section>
 
       <section class="how">
@@ -229,15 +230,14 @@ function CameraModal(props) {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener("keydown", onKeyDown);
     startStream(facing());
-  });
-
-  onCleanup(() => {
-    seq += 1;
-    window.removeEventListener("keydown", onKeyDown);
-    stopStream();
+    return () => {
+      seq += 1;
+      window.removeEventListener("keydown", onKeyDown);
+      stopStream();
+    };
   });
 
   return (

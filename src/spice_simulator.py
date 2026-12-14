@@ -6,6 +6,13 @@ from PySpice.Spice.Parser import SpiceParser
 from PySpice.Unit import u_Hz
 from src.utils import _parse_vlm_ac_string, safe_to_complex, spice_value
 
+def _scalar_float(value):
+    """Extract a Python float from a PySpice scalar or 1-element WaveForm."""
+    raw = value._value if hasattr(value, "_value") else value.get_value() if hasattr(value, "get_value") else value
+    arr = np.asarray(raw)
+    return float(arr.flat[0]) if arr.ndim > 0 else float(arr)
+
+
 def phasor_figure(voltages, currents):
     """Draw voltage and current phasors, one above the other so they stay readable on a phone."""
     ink, grid = "#e0e0e0", "#3a3a3a"
@@ -117,7 +124,7 @@ def perform_dc_spice_analysis(current_netlist_content, app_logger):
             node_voltages_dc = {}
             for node, value in analysis.nodes.items():
                 try:
-                    voltage = float(value._value if hasattr(value, '_value') else value.get_value() if hasattr(value, 'get_value') else value)
+                    voltage = _scalar_float(value)
                     node_voltages_dc[str(node)] = f"{voltage:.3f}V"
                 except Exception as e_val:
                     app_logger.error(f"Error converting DC node voltage {node}: {str(e_val)}")
@@ -126,7 +133,7 @@ def perform_dc_spice_analysis(current_netlist_content, app_logger):
             branch_currents_dc = {}
             for branch, value in analysis.branches.items():
                 try:
-                    current = float(value._value if hasattr(value, '_value') else value.get_value() if hasattr(value, 'get_value') else value)
+                    current = _scalar_float(value)
                     branch_currents_dc[str(branch)] = f"{current*1000:.3f}mA"
                 except Exception as e_val:
                     app_logger.error(f"Error converting DC branch current {branch}: {str(e_val)}")

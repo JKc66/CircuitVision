@@ -18,7 +18,6 @@ dependencies = [
     "requests",
     "gdown",
     "openai",
-    "groq",
     "ruff",
     # web server for the demo (api/)
     "fastapi",
