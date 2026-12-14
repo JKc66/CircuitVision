@@ -1,98 +1,9 @@
-import os
-import shutil
 import time
 import logging
 from copy import deepcopy
-import numpy as np
 import cv2
 import streamlit as st
-from PIL import Image, ImageOps
-from src.utils import non_max_suppression_by_confidence, read_component_labels, non_max_suppression_by_area
-
-def process_new_upload(uploaded_file, upload_dir_path, app_logger):
-    """Handles the processing of a newly uploaded image file."""
-    app_logger.info(f"NEW IMAGE UPLOADED: {uploaded_file.name}")
-    app_logger.info("="*80)
-
-    # Convert image
-    file_bytes = np.asarray(bytearray(uploaded_file.read()), dtype=np.uint8)
-    image = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
-    image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)  # Convert BGR to RGB for display
-    
-    disk_image_path = os.path.join(upload_dir_path, uploaded_file.name)
-
-    # Clear results when new image is uploaded
-    st.session_state.active_results = {
-        'bboxes': None,
-        'nodes': None,
-        'netlist': None,
-        'netlist_text': None,
-        'original_image': image, # Store the initially converted image
-        'uploaded_file_type': uploaded_file.type,
-        'uploaded_file_name': uploaded_file.name,
-        'annotated_image': None,
-        'component_stats': None,
-        'node_visualization': None,
-        'node_mask': None,
-        'enhanced_mask': None,
-        'contour_image': None,
-        'corners_image': None,
-        'sam2_output': None,
-        'valueless_netlist_text': None,
-        'enum_img': None,
-        'detailed_timings': {},
-        'image_path': disk_image_path 
-    }
-    
-    # Reset the final netlist generation flag
-    st.session_state.final_netlist_generated = False
-    
-    # Store original image (already done above, but ensures it's set before EXIF processing)
-    # st.session_state.active_results['original_image'] = image 
-    
-    # Clear and save files
-    if os.path.exists(upload_dir_path):
-        shutil.rmtree(upload_dir_path)
-    os.makedirs(upload_dir_path, exist_ok=True)
-    
-    # Save using PIL to preserve EXIF data
-    # Re-open from uploaded_file to get original bytes for PIL, as 'image' is already processed by cv2
-    uploaded_file.seek(0) # Reset file pointer
-    pil_image_for_exif = Image.open(uploaded_file)
-    st.session_state.active_results['original_image_pil'] = pil_image_for_exif # STORE THE PIL IMAGE
-        
-    # Auto-rotate the image based on EXIF orientation tag
-    app_logger.info(f"Checking EXIF orientation for {uploaded_file.name}")
-    final_image_to_save = pil_image_for_exif # Start with the image PIL opened
-    try:
-        exif = pil_image_for_exif._getexif()
-        if exif and 0x0112 in exif:  # 0x0112 is the orientation tag ID
-            orientation = exif[0x0112]
-            app_logger.info(f"Found orientation tag: {orientation}")
-            if orientation != 1:  # If orientation is not normal
-                app_logger.info(f"Auto-rotating image with orientation {orientation}")
-                # Transpose the image PIL opened directly
-                final_image_to_save = ImageOps.exif_transpose(pil_image_for_exif)
-                # Update the numpy array image in session_state as well
-                st.session_state.active_results['original_image'] = np.array(final_image_to_save)
-    except Exception as e:
-        app_logger.error(f"Error checking/rotating image based on EXIF: {str(e)}")
-    
-    # Save the processed image (final_image_to_save), preserving EXIF data if present on original
-    # EXIF data should be extracted from the original PIL image, not the potentially transposed one
-    # if we want to preserve original metadata. However, exif_transpose handles this.
-    exif_bytes_to_save = final_image_to_save.info.get('exif')
-
-    if exif_bytes_to_save:
-        final_image_to_save.save(disk_image_path, format=final_image_to_save.format if final_image_to_save.format else uploaded_file.type.split('/')[-1].upper(), exif=exif_bytes_to_save)
-        app_logger.info(f"Saved image {disk_image_path} with EXIF data ({len(exif_bytes_to_save)} bytes).")
-    else:
-        final_image_to_save.save(disk_image_path, format=final_image_to_save.format if final_image_to_save.format else uploaded_file.type.split('/')[-1].upper())
-        app_logger.info(f"Saved image {disk_image_path} without EXIF data (EXIF not found or not preserved).")
-    
-    # Automatically trigger analysis
-    st.session_state.start_analysis_triggered = True
-    st.session_state.analysis_in_progress = True
+from src.utils import non_max_suppression_by_confidence, read_component_labels
 
 def run_initial_detection(current_analyzer, active_results, detailed_timings_dict, app_logger):
     """Performs initial component detection (YOLO) on the original image."""
@@ -325,27 +236,6 @@ def run_initial_netlist_generation(current_analyzer, identified_nodes, img_for_a
 
     detailed_timings_dict['Netlist Generation'] = time.time() - step_start_time_netlist
     return valueless_netlist_generated # This is active_results_dict['netlist']
-
-def log_analysis_summary(active_results_dict, app_logger, configured_log_level):
-    """Logs a summary of the analysis results if conditions are met."""
-    if active_results_dict.get('netlist') and configured_log_level in ['DEBUG', 'INFO']:
-        try:
-            component_counts = {}
-            for line in active_results_dict['netlist']:
-                comp_type = line['class']
-                if comp_type not in component_counts:
-                    component_counts[comp_type] = 0
-                component_counts[comp_type] += 1
-            
-            app_logger.info("Analysis results summary:")
-            app_logger.info(f"- Image: {active_results_dict.get('uploaded_file_name', 'Unknown')}")
-            app_logger.info(f"- Total components detected: {len(active_results_dict['netlist'])}")
-            for comp_type, count in component_counts.items():
-                app_logger.info(f"  - {comp_type}: {count}")
-            if active_results_dict.get('nodes'):
-                app_logger.info(f"- Total nodes: {len(active_results_dict['nodes'])}")
-        except Exception as summary_error:
-            app_logger.error(f"Error generating analysis summary: {str(summary_error)}")
 
 def handle_final_netlist_generation(current_analyzer, active_results_dict, app_logger):
     """Handles the logic for the 'Get Final Netlist' button click, including VLM call."""

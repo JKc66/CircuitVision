@@ -16,7 +16,6 @@ async function request(url, opts = {}) {
 }
 
 export const getExamples = () => request("/api/examples");
-export const getHealth = () => request("/api/health");
 export const getJob = (id) => request(`/api/jobs/${id}`);
 export const getResult = (hash) => request(`/api/results/${hash}`);
 

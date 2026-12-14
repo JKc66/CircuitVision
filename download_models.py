@@ -1,7 +1,5 @@
 import os
 import requests
-import subprocess
-import sys
 
 def create_directories():
     """Create necessary directories if they don't exist."""

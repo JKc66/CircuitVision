@@ -1,16 +1,11 @@
-import os
-
-import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from PIL import Image
 import warnings
 from torchvision.transforms import Normalize, Resize, ToTensor
 from sam2.build_sam import build_sam2
-from sam2.sam2_image_predictor import SAM2ImagePredictor
 from sam2.modeling.sam2_base import SAM2Base
-from peft import LoraConfig, get_peft_model, TaskType
+from peft import LoraConfig, get_peft_model
 from sam2.utils.misc import get_connected_components
 
 

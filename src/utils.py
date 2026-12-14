@@ -3,26 +3,17 @@ import os
 from dotenv import load_dotenv
 import json
 import cv2
-from google import genai
-from google.genai import types
 import numpy as np
-import matplotlib.pyplot as plt
 from PIL import Image
-from PIL.ExifTags import TAGS
 import ast
 import re
-from typing import Union, Dict, List
-import streamlit as st
+from typing import Dict, List
 import openai
 import base64
 import io
-import logging
 
 # Load environment variables from .env file
 load_dotenv()
-
-# Initialize logger
-logger = logging.getLogger(__name__)
 
 components_dict = {
     'gnd': 'Ground: A reference point in an electrical circuit. Its value is None.',
@@ -121,82 +112,6 @@ def load_classes() -> dict:
     with open("classes.json") as classes_file:
         return json.loads(classes_file.read())
 
-
-def summarize_components(component_list):
-    """Generates a concise summary of detected electrical components."""
-    summary = {}
-    for c in component_list:
-        class_name = c['class'].replace('.', ' ').title()
-        summary[class_name] = summary.get(class_name, 0) + 1 # Count occurrences efficiently
-
-
-    summary_string = "Detected: "
-    for class_name, count in summary.items():
-        summary_string += f"{count} {class_name}{'s' if count > 1 else ''}, "  # Add 's' for plurals
-
-
-    return summary_string[:-2]  # Remove trailing comma and space
-
-
-def gemini_labels(image_file):
-    """
-    Uploads an image of a circuit schematic to the Gemini API, retrieves 
-    the components and their values, and returns them in a structured format.
-
-    Args:
-        image_file (np.ndarray): Image array of the circuit schematic.
-
-    Returns:
-        dict: A dictionary with component names as keys and a list of their
-              values as entries.
-    """
-    api_key = os.getenv("GEMINI_API_KEY")
-    
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY not found in environment variables. Please set it in your .env file.")
-        
-    client = genai.Client(api_key=api_key)
-    
-    # Convert the image file to PIL Image format if it's a numpy array
-    image_file = Image.fromarray(image_file) 
-    
-    # MODEL = "gemini-2.5-pro"
-    MODEL = "gemini-3.8-flash"
-    
-    # Generate content using the image and prompt
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=[image_file, "\n", PROMPT],
-        config=types.GenerateContentConfig(
-            temperature=0
-            )
-    )
-    print(response.text)
-    
-    # Clean up the response text
-    formatted = response.text.strip('```python\n')
-    formatted = formatted.strip('```json\n')
-    formatted = formatted.strip('```')
-    
-    try:
-        import json
-        # Parse using json.loads() instead of ast.literal_eval() to handle null values properly
-        parsed_data = json.loads(formatted)
-        return parsed_data
-    except json.JSONDecodeError as e:
-        print(f"Error parsing JSON response: {e}")
-        print(f"Raw response: {formatted}")
-        # Fallback: Try to convert null to None for ast.literal_eval
-        try:
-            formatted = formatted.replace('null', 'None')
-            parsed_data = ast.literal_eval(formatted)
-            return parsed_data
-        except Exception as e2:
-            print(f"Fallback parsing also failed: {e2}")
-            raise ValueError(f"Failed to parse Gemini response: {e2}. Original response: {formatted}")
-#     for line in parsed_data:
-#         line['value'] = parse_value(line['value'])
-
 # Where each model is served. "groq:<id>" goes to Groq; everything else to OpenRouter.
 _PROVIDERS = {
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
@@ -208,15 +123,28 @@ def _parse_labels(text):
     """The list of components in a model's reply, which may be wrapped in a code fence."""
     start, end = text.find("["), text.rfind("]")
     if start < 0 or end < start:
-        raise ValueError(f"The model did not return a list: {text[:200]}")
-    body = text[start:end + 1]
-    try:
-        items = json.loads(body)
-    except json.JSONDecodeError as json_error:
         try:
-            items = ast.literal_eval(re.sub(r"\bnull\b", "None", body))
-        except (SyntaxError, ValueError):
-            raise ValueError(f"Could not parse the model's reply: {json_error}. Reply: {body[:500]}")
+            obj = json.loads(text)
+            if isinstance(obj, dict):
+                for v in obj.values():
+                    if isinstance(v, list):
+                        items = v
+                        break
+                else:
+                    raise ValueError(f"The model did not return a list: {text[:200]}")
+            else:
+                raise ValueError(f"The model did not return a list: {text[:200]}")
+        except json.JSONDecodeError:
+            raise ValueError(f"The model did not return a list: {text[:200]}")
+    else:
+        body = text[start:end + 1]
+        try:
+            items = json.loads(body)
+        except json.JSONDecodeError as json_error:
+            try:
+                items = ast.literal_eval(re.sub(r"\bnull\b", "None", body))
+            except (SyntaxError, ValueError):
+                raise ValueError(f"Could not parse the model's reply: {json_error}. Reply: {body[:500]}")
     items = [i for i in items if isinstance(i, dict)]
     for item in items:
         for key in ("value", "direction"):
@@ -249,16 +177,18 @@ def read_component_labels(image, model=None):
     Image.fromarray(image).save(buffered, format="PNG")
     data_url = "data:image/png;base64," + base64.b64encode(buffered.getvalue()).decode("utf-8")
 
+    client_kwargs = {"base_url": base_url, "api_key": api_key, "timeout": 90}
     options = {}
     if provider == "openrouter":
-        options["extra_headers"] = {
-            "HTTP-Referer": "https://app.jawadk.me/CircuitVisions/",
-            "X-Title": "CircuitVisions",
+        client_kwargs["default_headers"] = {
+            "HTTP-Referer": "https://circuitvision.jawadk.me",
+            "X-OpenRouter-Title": "CircuitVision",
+            "X-Title": "CircuitVision",
         }
     else:
         options["reasoning_effort"] = "none"
 
-    client = openai.OpenAI(base_url=base_url, api_key=api_key, timeout=90)
+    client = openai.OpenAI(**client_kwargs)
     print(f"Reading values with {model}")
     try:
         response = client.chat.completions.create(
@@ -283,16 +213,6 @@ def read_component_labels(image, model=None):
     return _parse_labels(text)
 
 
-def show_image(img, title="Image"):
-    plt.figure(figsize=(10, 8))
-    if len(img.shape) == 2:  # Grayscale image
-        plt.imshow(img, cmap='gray')
-    else:  # Color image
-        plt.imshow(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
-    plt.title(title)
-    plt.axis('off')
-    plt.show()
-    
 def calculate_iou(bbox1, bbox2):
     """Calculates the Intersection over Union (IoU) of two bounding boxes.
 
@@ -442,172 +362,6 @@ def spice_value(value, component_type):
     m = _MEGA.match(value.strip())
     return f"{m.group(1)}Meg" if m else value
 
-
-def parse_component_value(value: str) -> Union[float, complex]:
-    """
-    Extremely robust component value parser with advanced scientific notation support.
-    
-    Handles multiple scientific notation formats:
-    - 5x10^-5
-    - 5e-5
-    - 5E-5
-    - 5 x 10^-5
-    - 5 * 10^-5
-    
-    Supports:
-    - Numeric formats: integers, floats, scientific notation
-    - Unit suffixes for various components
-    - Complex numbers
-    - Multiple delimiter styles
-    
-    Args:
-        value (str): Component value string
-    
-    Returns:
-        Union[float, complex]: Parsed numeric value
-    """
-    # Normalize input
-    value_str = str(value).strip().lower().replace(' ', '')
-    
-    # Comprehensive prefix mapping (metric prefixes)
-    prefix_map = {
-        'y': 1e-24,   # yocto
-        'z': 1e-21,   # zepto
-        'a': 1e-18,   # atto
-        'f': 1e-15,   # femto
-        'p': 1e-12,   # pico
-        'n': 1e-9,    # nano
-        'u': 1e-6,    # micro
-        'm': 1e-3,    # milli
-        'c': 1e-2,    # centi
-        'd': 1e-1,    # deci
-        'k': 1e3,     # kilo
-        'M': 1e6,     # mega
-        'G': 1e9,     # giga
-        'T': 1e12,    # tera
-        'P': 1e15,    # peta
-        'E': 1e18,    # exa
-        'Z': 1e21,    # zetta
-        'Y': 1e24     # yotta
-    }
-    
-    # Comprehensive unit mapping
-    unit_map = {
-        'Ω': None, 'ohm': None, 'r': None,  # Resistors
-        'f': 'c', 'farad': 'c', 'c': 'c',   # Capacitors
-        'h': 'l', 'henry': 'l', 'l': 'l',   # Inductors
-        'v': 'v', 'volt': 'v',              # Voltage
-        'a': 'a', 'ampere': 'a'             # Current
-    }
-    
-    # Scientific notation patterns
-    sci_notation_patterns = [
-        # 5x10^-5 | 5 x 10^-5 | 5 * 10^-5
-        r'^(\d+\.?\d*)\s*[x*]\s*10\^(-?\d+)$',
-        
-        # 5e-5 | 5E-5
-        r'^(\d+\.?\d*)[eE](-?\d+)$'
-    ]
-    
-    # Complex number detection
-    complex_patterns = [
-        r'^([-+]?\d*\.?\d+)\s*([+-]?\s*j\d*\.?\d*)$',  # 5+j3, 5-j3
-        r'^([-+]?\d*\.?\d+)\s*([+-]?\s*\d*\.?\d*)j$',  # 5+3j, 5-3j
-        r'^([-+]?j\d*\.?\d*)$',                        # j5, -j3
-    ]
-    
-    # Try complex number parsing first
-    for pattern in complex_patterns:
-        match = re.match(pattern, value_str)
-        if match:
-            try:
-                return complex(match.group(1).replace(' ', '') + match.group(2).replace(' ', ''))
-            except ValueError:
-                pass
-    
-    # Try scientific notation parsing
-    for pattern in sci_notation_patterns:
-        match = re.match(pattern, value_str)
-        if match:
-            try:
-                base = float(match.group(1))
-                exponent = int(match.group(2))
-                return base * (10 ** exponent)
-            except ValueError:
-                pass
-    
-    # Detect and remove unit
-    unit_match = None
-    multiplier = 1
-    
-    # Remove known units
-    for unit_pattern, unit_type in unit_map.items():
-        if value_str.endswith(unit_pattern):
-            unit_match = unit_type
-            value_str = value_str[:-len(unit_pattern)]
-            break
-    
-    # Detect and apply prefix multiplier
-    for prefix, mult in prefix_map.items():
-        if value_str.startswith(prefix):
-            multiplier = mult
-            value_str = value_str[len(prefix):]
-            break
-    
-    # Final parsing attempt
-    try:
-        # Handle any remaining scientific notation or simple float
-        parsed_value = float(value_str) * multiplier
-        return parsed_value
-    except ValueError:
-        raise ValueError(f"Could not parse value: {value}")
-    
-
-# Function to load custom CSS
-def load_css(file_name):
-    with open(file_name) as f:
-        st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
-
-# Function to format EXIF data for better display
-def format_value(value):
-    """Format values for display, handling binary data appropriately"""
-    if isinstance(value, bytes):
-        return f"[Binary data, {len(value)} bytes]"
-    elif isinstance(value, str):
-        cleaned = ''.join(c for c in value if c.isprintable())
-        return cleaned if cleaned else "[Empty string]"
-    return value
-
-def format_exif_data(image_path):
-    """
-    Extracts and formats key EXIF data from an image for display.
-    Returns a dictionary of important EXIF tags or None if no data is found.
-    """
-    try:
-        img = Image.open(image_path)
-        
-        # Define important tags we want to show
-        important_tags = {
-            'Software',
-            'Orientation'
-        }
-        
-        exif_data = {}
-        try:
-            exif = img._getexif()
-            if exif:
-                for tag_id, value in exif.items():
-                    tag = TAGS.get(tag_id, tag_id)
-                    if tag in important_tags:
-                        exif_data[tag] = format_value(value)
-        except Exception as e:
-            logger.warning(f"Error getting EXIF with _getexif(): {e}")
-            
-        return exif_data if exif_data else None
-        
-    except Exception as e:
-        logger.error(f"Error formatting EXIF data: {str(e)}")
-        return None
 
 def safe_to_complex(value):
     """

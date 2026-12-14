@@ -5,7 +5,6 @@ The step order mirrors app.py exactly; only the UI around it changes.
 import io
 import logging
 import os
-import re
 import threading
 import time
 from copy import deepcopy

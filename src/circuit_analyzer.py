@@ -23,20 +23,17 @@ from .sam2_infer import (
     device as sam2_device
 )
 
-# +++ Imports for Groq/LLaMA Direction Analysis +++
-import base64
-import io
+# +++ Imports for Gemini Direction Analysis +++
 from PIL import Image as PILImage # Alias to avoid conflict with cv2.Image
 from dotenv import load_dotenv
-# from groq import Groq # Commented out for Gemini switch
 import time
-import json # For parsing LLaMA JSON output
+import json
 from google import genai
 
 
 # Load environment variables
 load_dotenv()
-# --- End Imports for Groq/LLaMA ---
+# --- End Imports for Gemini Direction Analysis ---
 
 class CircuitAnalyzer():
     def __init__(self, yolo_path='models/YOLO/best_large_model_yolo.pt', 
@@ -2094,14 +2091,6 @@ class CircuitAnalyzer():
             return "" # Cannot form a valid SPICE line
 
         return f"{component_type}{component_num} {node_1} {node_2} {value}"
-
-    def _encode_image_for_llama(self, img_array_rgb):
-        """Convert numpy array (RGB) to base64 encoded image for LLaMA."""
-        img_pil = PILImage.fromarray(img_array_rgb)
-        img_byte_arr = io.BytesIO()
-        img_pil.save(img_byte_arr, format='PNG')
-        img_byte_arr = img_byte_arr.getvalue()
-        return base64.b64encode(img_byte_arr).decode('utf-8')
 
     def _get_terminal_nodes_relative_to_bbox(self, component_data, # Changed from component_bbox
                                              semantic_direction_arg, 
