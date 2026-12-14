@@ -105,7 +105,6 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .hero-art .screen-foot { stroke: #4a4a4a; stroke-width: 5; stroke-linecap: square; }
 .hero-art .wave { fill: none; stroke: var(--primary); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 100; animation: trace 6s ease-in-out infinite both; }
 @keyframes trace { 0%, 22% { stroke-dashoffset: 100; } 55%, 92% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .hero-art * { animation: none !important; } }
 
 .dropzone { border: 2px dashed #3a3a3a; background: rgba(30, 30, 30, .85); padding: 16px; text-align: center; cursor: pointer; transition: border-color .2s, background-color .2s, transform .2s; display: flex; flex-direction: column; justify-content: center; align-items: center; }
 .dropzone:hover, .dropzone.drag { border-color: var(--primary); background: rgba(0, 255, 127, .05); }
@@ -296,10 +295,6 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .reader-blank { width: 44px; height: 10px; background: linear-gradient(100deg, #2a2a2a 30%, #3d4641 50%, #2a2a2a 70%); background-size: 220% 100%; animation: shimmer 1.5s linear infinite; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.8); } to { opacity: 1; transform: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) {
-  .shimmer, .limg.loading, .reader-blank, .reader-lens::after, .reader-parts em { animation: none; }
-  .reader-lens, .limg img { transition: none; }
-}
 
 .sim-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .sim-grid > .card { margin-top: 0; }

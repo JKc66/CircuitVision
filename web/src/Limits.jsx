@@ -16,9 +16,10 @@ const GROUPS = [
     kind: "check",
     title: "Check the result",
     items: [
-      "Source direction, read from the + sign or arrow",
+      "Source direction (read from the + sign or arrow — double-check faint signs)",
       "Wires that cross without joining: about 4 in 10 crossings are missed, and those wires are treated as connected",
       "Connections between parts drawn close together",
+      "Mixed AC and DC sources in one circuit (DC sources act as 0 V in AC mode)",
       "Every value, before you trust an answer",
     ],
   },
@@ -27,8 +28,9 @@ const GROUPS = [
     title: "Not supported yet",
     items: [
       "Dependent sources, op-amps, transistors and transformers",
-      "Switches, diodes and open terminals (a, b) in the SPICE run",
+      "Switches, diodes and open terminals (a, b) in SPICE (diodes open in CircuitJS1)",
       "Transients over time in the SPICE run; CircuitJS1 can show them",
+      "Editing netlists in AC SPICE runs (edits apply to DC; edit AC in CircuitJS1)",
       "Circuits with only symbols, like R₁ and Vₛ, until you type in numbers",
     ],
   },
