@@ -219,9 +219,10 @@ Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXE
 
 *   **Wire-to-part connections:** `is_point_near_bbox` now measures the distance to the box on both axes. Before, a wire in line with a box edge could attach from across the image.
 *   **Crossing wires:** `_get_wire_groups` keeps two wires apart where YOLO finds a crossover, instead of merging them into one node.
-*   **Source direction:** the value-reading request also returns the + side of voltage sources and the arrow direction of current sources and diodes. `apply_direction` orders the nodes from it. The result warns when a direction couldn't be read.
+*   **Source direction:** `src/source_direction.py` reads the + sign or the arrow inside each source with image processing, and `set_direction` orders the nodes from it. The vision model's answer is used only when the drawing is unclear, and for batteries and diodes. The result warns when a direction couldn't be read.
 *   **Mega values:** `1M` on a resistor is written as `1Meg`, because SPICE reads `M` as milli.
 *   **Value reader:** `read_component_labels` replaces `gemini_labels_openrouter` and can call OpenRouter or Groq (`CV_VALUE_MODEL`).
 *   **Deployment:** added `ecosystem.config.js` for PM2. The server loads `.env` itself at startup.
-*   **Cache:** `PIPELINE_VERSION` is now 3, so older cached results are analysed again.
+*   **Cache:** `PIPELINE_VERSION` is now 4, so older cached results are analysed again.
 *   **Homepage:** new "What it can read" section, based on [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+*   **Examples:** four new circuits: three-mesh AC, flipped source, sideways source and Wheatstone bridge.

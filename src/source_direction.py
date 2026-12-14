@@ -1,0 +1,151 @@
+"""
+Reads which end of a source has the + sign, or which way its arrow points, from the
+pixels of the symbol. No model and no network call.
+
+The symbol is turned so its two wires leave at the top and the bottom. Then "+" is
+where two strokes cross, "-" is one straight stroke, and an arrow is wider at its head.
+Several ways of cleaning the crop each vote, and without a clear winner the answer is None.
+"""
+from collections import Counter
+
+import cv2
+import numpy as np
+
+SIZE = 200
+MIN_VOTES = 9  # of 24. Sine waves and other marks got 6 at most in testing.
+
+
+def _ink(gray, window, level):
+    """Pen strokes as 255, whatever the paper and lighting."""
+    paper = cv2.medianBlur(cv2.dilate(gray, np.ones((window, window), np.uint8)), 31)
+    dark = cv2.subtract(paper, cv2.GaussianBlur(gray, (5, 5), 0))
+    dark = np.clip(dark.astype(np.float32) / max(np.percentile(dark, 98), 1) * 255, 0, 255).astype(np.uint8)
+    otsu, _ = cv2.threshold(dark, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    return ((dark > otsu * level) * 255).astype(np.uint8)
+
+
+def _without_ruling(mask):
+    """Removes the lines of ruled or squared paper: straight, thin and edge to edge."""
+    lines = cv2.HoughLinesP(mask, 1, np.pi / 180, 90, minLineLength=int(0.85 * SIZE), maxLineGap=25)
+    if lines is None:
+        return mask
+    ruling = np.zeros_like(mask)
+    for x0, y0, x1, y1 in lines.reshape(-1, 4):
+        if abs(int(x1) - int(x0)) < abs(int(y1) - int(y0)):
+            continue  # vertical: it could be the wire, the + or the arrow
+        cv2.line(ruling, (int(x0), int(y0)), (int(x1), int(y1)), 255, 5)
+    rest = cv2.subtract(mask, ruling)
+    # where a pen stroke crosses the line, there is ink on both sides of it: keep that part
+    crossing = cv2.erode(cv2.dilate(rest, np.ones((7, 7), np.uint8)), np.ones((3, 3), np.uint8))
+    return cv2.bitwise_or(rest, cv2.bitwise_and(cv2.bitwise_and(mask, ruling), crossing))
+
+
+def _circle(mask):
+    """The filled inside of the symbol's circle, or None."""
+    for close in (5, 11):
+        thick = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((close, close), np.uint8))
+        contours, tree = cv2.findContours(thick, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+        holes = [(cv2.contourArea(c), i) for i, c in enumerate(contours) if tree[0][i][3] != -1]
+        if holes and max(holes)[0] > 0.2 * SIZE * SIZE:
+            disc = np.zeros_like(mask)
+            cv2.drawContours(disc, [cv2.convexHull(contours[max(holes)[1]])], -1, 255, -1)
+            return disc
+    return None
+
+
+def _sign(marks, box, inner):
+    """
+    The half with the + sign, where a vertical and a flat stroke cross. The other half must
+    hold the - sign: one separate straight stroke. Its angle doesn't matter, because on a
+    sideways source people draw it either along the wire or across it.
+    """
+    x, y, w, h = box
+    marks = cv2.dilate(marks, np.ones((3, 3), np.uint8))
+    length = max(9, int(0.13 * h))
+    tall = cv2.morphologyEx(marks, cv2.MORPH_OPEN, np.ones((length, 2), np.uint8))
+    flat = cv2.morphologyEx(marks, cv2.MORPH_OPEN, np.ones((2, length), np.uint8))
+    tall = cv2.bitwise_and(tall, cv2.dilate(flat, np.ones((length * 2 + 1, 5), np.uint8)))
+    ys, xs = np.where(tall > 0)
+    keep = (xs > x + 0.15 * w) & (xs < x + 0.85 * w)
+    ys, xs = ys[keep], xs[keep]
+    place = (ys - y) / h - 0.5
+    top, bottom = np.sum(place < -0.04), np.sum(place > 0.04)
+    if max(top, bottom) < 12 or max(top, bottom) < 2.5 * min(top, bottom):
+        return None
+    above = top > bottom
+
+    n, strokes, stats, centres = cv2.connectedComponentsWithStats(marks)
+    half = place < -0.04 if above else place > 0.04
+    skip = set(np.unique(strokes[ys[half], xs[half]]))  # the + itself
+    edge = cv2.subtract(inner, cv2.erode(inner, np.ones((7, 7), np.uint8))) > 0
+    at_edge = np.bincount(strokes[edge], minlength=n)
+    skip |= {i for i in range(1, n) if at_edge[i] > 0.35 * stats[i][4]}  # bits of the circle
+    for i in range(1, n):
+        cx, cy = (centres[i][0] - x) / w, (centres[i][1] - y) / h - 0.5
+        if i in skip or not 0.2 < cx < 0.8 or (cy < 0.04 if above else cy > -0.04):
+            continue
+        (_, _), sides, _ = cv2.minAreaRect(np.argwhere(strokes == i).astype(np.float32))
+        if max(sides) > 0.09 * h and max(sides) > 1.6 * min(sides) and stats[i][4] > 0.5 * sides[0] * sides[1]:
+            return "top" if above else "bottom"
+    return None
+
+
+def _arrow(marks, box):
+    """The end with the arrow head: the wider end of the tallest stroke."""
+    x, y, w, h = box
+    n, labels, stats, centres = cv2.connectedComponentsWithStats(cv2.dilate(marks, np.ones((3, 3), np.uint8)))
+    tall = [i for i in range(1, n) if stats[i][3] > 0.35 * h and 0.2 < (centres[i][0] - x) / w < 0.8]
+    if not tall:
+        return None
+    ys, xs = np.where(labels == max(tall, key=lambda i: stats[i][3]))
+    third = (ys.max() - ys.min()) / 3
+    a, b = np.ptp(xs[ys < ys.min() + third]), np.ptp(xs[ys > ys.max() - third])
+    if max(a, b) < 1.3 * min(a, b) + 2:
+        return None
+    return "top" if a > b else "bottom"
+
+
+def upright(gray, box, first, second):
+    """
+    The symbol, turned so the wire that meets it at `first` leaves at the top.
+
+    box is (xmin, ymin, xmax, ymax) and the two wire ends are (x, y), all in image pixels.
+    Photos are never perfectly straight, so only clearly diagonal symbols are turned by
+    their exact angle. The others are turned in steps of 90 degrees.
+    """
+    x0, y0, x1, y1 = box
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    angle = np.degrees(np.arctan2(second[0] - first[0], second[1] - first[1]))  # 0: first is on top
+    nearest = round(angle / 90) * 90
+    if abs(angle - nearest) < 25:
+        angle = nearest
+        if nearest % 180:
+            w, h = h, w
+    else:
+        w = h = max(w, h)  # a circle is as wide at any angle
+    w, h = max(8, int(w * 1.12)), max(8, int(h * 1.12))
+    turn = cv2.getRotationMatrix2D((cx, cy), -angle, 1)
+    turn[:, 2] += (w / 2 - cx, h / 2 - cy)
+    return cv2.warpAffine(gray, turn, (w, h), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE)
+
+
+def read_direction(gray, arrow=False):
+    """'top' or 'bottom': the side with +, or the side an arrow points to. None if unclear."""
+    gray = cv2.resize(gray, (SIZE, SIZE), interpolation=cv2.INTER_AREA if gray.shape[0] > SIZE else cv2.INTER_CUBIC)
+    votes = Counter()
+    for window in (15, 25):
+        for level in (0.7, 1.0):
+            raw = _ink(gray, window, level)
+            for mask in (raw, _without_ruling(raw)):
+                disc = _circle(mask)
+                if disc is None:
+                    continue
+                box = cv2.boundingRect(disc)
+                for rim in (7, 13, 19):
+                    inner = cv2.erode(disc, np.ones((rim, rim), np.uint8))
+                    marks = cv2.bitwise_and(mask, inner)
+                    votes[_arrow(marks, box) if arrow else _sign(marks, box, inner)] += 1
+    top, bottom = votes["top"], votes["bottom"]
+    if max(top, bottom) < MIN_VOTES or max(top, bottom) < 2.5 * min(top, bottom):
+        return None
+    return "top" if top > bottom else "bottom"

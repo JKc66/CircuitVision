@@ -2,5 +2,9 @@
   {"id": "hand-drawn-dc", "file": "hand-drawn-dc.jpg", "title": "Hand-drawn DC circuit", "note": "5 V source, 3 Ω & 10 Ω resistors, and 2 A current source drawn on paper.", "credit": "CircuitVision team"},
   {"id": "dc-series-parallel", "file": "dc-series-parallel.jpg", "title": "DC series-parallel resistors", "note": "Hand-drawn 12 V source driving 4 Ω in series with 6 Ω ∥ 12 Ω.", "credit": "CircuitVision team"},
   {"id": "dc-superposition", "file": "dc-superposition.jpg", "title": "Two-source DC superposition", "note": "Hand-drawn 12 V and 6 V sources feeding a 4 Ω / 6 Ω / 2 Ω tee network.", "credit": "CircuitVision team"},
-  {"id": "ac-rlc-phasor", "file": "ac-rlc-phasor.jpg", "title": "AC steady-state RLC circuit", "note": "Hand-drawn on lined paper: 10∠0° V source driving 100 Ω, 50j Ω, and -40j Ω.", "credit": "CircuitVision team"}
+  {"id": "ac-rlc-phasor", "file": "ac-rlc-phasor.jpg", "title": "AC steady-state RLC circuit", "note": "Hand-drawn on lined paper: 10∠0° V source driving 100 Ω, 50j Ω, and -40j Ω.", "credit": "CircuitVision team"},
+  {"id": "ac-three-mesh", "file": "ac-three-mesh.jpg", "title": "Three-mesh AC circuit", "note": "Hand-drawn 50∠-45° V source with 50 Ω, 40 Ω, two inductors and two capacitors.", "credit": "CircuitVision team"},
+  {"id": "dc-flipped-source", "file": "dc-flipped-source.jpg", "title": "Flipped source", "note": "10 V source with + at the bottom, 2 kΩ, 3 kΩ and a 4 mA source pointing up.", "credit": "AI-generated drawing"},
+  {"id": "dc-sideways-source", "file": "dc-sideways-source.jpg", "title": "Sideways source", "note": "12 V source plus a 6 V source lying in the top wire, with 4 Ω, 6 Ω and 3 Ω.", "credit": "AI-generated drawing"},
+  {"id": "dc-wheatstone", "file": "dc-wheatstone.jpg", "title": "Wheatstone bridge", "note": "10 V source across a 100, 200, 300 and 400 Ω bridge with 50 Ω in the middle.", "credit": "AI-generated drawing"}
 ]

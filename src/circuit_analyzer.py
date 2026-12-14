@@ -10,6 +10,8 @@ from .utils import (
     non_max_suppression_by_area
 )
 
+from .source_direction import read_direction, upright
+
 # +++ SAM 2 Imports +++
 import torch
 from PIL import Image
@@ -1864,33 +1866,70 @@ class CircuitAnalyzer():
         
         return netlist
 
-    def apply_direction(self, line, side):
+    def read_source_directions(self, netlist, image_rgb):
         """
-        Orders a source's or diode's nodes from the side the vision model read.
+        Reads the + sign and the arrow inside each source from the image.
 
-        `side` is 'top', 'bottom', 'left' or 'right': the + side of a voltage source, or the
-        side the arrow points to for a current source or diode. SPICE wants + first for V
-        and E, and the side the current enters (the arrow's tail) first for I, G and D.
-        Returns True when the order was set from the image.
+        The final type (voltage or current) is only known after the values are read, so
+        both readings are kept on the line as node ids, and set_direction picks the right
+        one. `image_rgb` is the cropped image the netlist came from.
+        """
+        gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
+        scale = gray.shape[0] / 600  # boxes and contacts are at height 600
+        for line in netlist:
+            nodes, contacts = [line.get('node_1'), line.get('node_2')], line.get('contacts') or {}
+            # UN and Q: YOLO has no current source class, and it can take a sideways source for a transistor
+            is_source = line.get('component_type') in ('V', 'E', 'I', 'G', 'UN', 'Q') and line.get('class') != 'voltage.battery'
+            if not is_source or nodes[0] == nodes[1] or any(n not in contacts for n in nodes):
+                continue
+            try:
+                box = [line[k] * scale for k in ('xmin', 'ymin', 'xmax', 'ymax')]
+                first, second = ([v * scale for v in contacts[n]] for n in nodes)
+                symbol = upright(gray, box, first, second)
+                for key, arrow in (('plus_node', False), ('arrow_node', True)):
+                    side = read_direction(symbol, arrow=arrow)
+                    line[key] = None if side is None else nodes[0] if side == 'top' else nodes[1]
+            except Exception as e:
+                print(f"Could not read the direction of {line.get('persistent_uid')}: {e}")
+                continue
+            self.set_direction(line)
+
+    def set_direction(self, line, side=None):
+        """
+        Orders the nodes of a source or diode. Returns True when the drawing decided it.
+
+        The reading from the pixels comes first. `side` is the vision model's answer, used
+        when the pixels were unclear and for batteries and diodes: 'top', 'bottom', 'left'
+        or 'right', the + side of a voltage source or the side an arrow points to. SPICE
+        wants + first for V and E, and the arrow's tail first for I, G and D.
         """
         kind = line.get('component_type')
         if kind not in ('V', 'E', 'I', 'G', 'D'):
             return False
-        line['direction_read'] = False
         nodes = [line.get('node_1'), line.get('node_2')]
+        named = line.get('plus_node') if kind in ('V', 'E') else line.get('arrow_node')
+        if named not in nodes or kind == 'D':
+            named = self._node_on_side(line, nodes, side)
+        line['direction_read'] = named is not None
+        if named is None:
+            return False
+        other = nodes[1] if named == nodes[0] else nodes[0]
+        line['node_1'], line['node_2'] = (named, other) if kind in ('V', 'E') else (other, named)
+        return True
+
+    @staticmethod
+    def _node_on_side(line, nodes, side):
+        """The node whose wire meets the part on that side, or None if that doesn't fit the drawing."""
         contacts = line.get('contacts') or {}
         side = str(side or '').strip().lower()
         if side not in ('top', 'bottom', 'left', 'right') or any(n not in contacts for n in nodes) or nodes[0] == nodes[1]:
-            return False
+            return None
         axis = 0 if side in ('left', 'right') else 1
         low, high = sorted(nodes, key=lambda n: contacts[n][axis])
         size = (line['xmax'] - line['xmin'], line['ymax'] - line['ymin'])[axis]
         if contacts[high][axis] - contacts[low][axis] < 0.25 * size:
-            return False  # both wires are level on this axis, so the answer doesn't fit the drawing
-        named, other = (low, high) if side in ('left', 'top') else (high, low)
-        line['node_1'], line['node_2'] = (named, other) if kind in ('V', 'E') else (other, named)
-        line['direction_read'] = True
-        return True
+            return None  # both wires are level on this axis
+        return low if side in ('left', 'top') else high
 
     def fix_netlist(self, netlist, vlm_out, all_enumerated_bboxes):
         # First Pass: Update component information (class, type, value) from VLM output
@@ -1967,7 +2006,7 @@ class CircuitAnalyzer():
 
                     line_from_gen_netlist['value'] = spice_value(
                         line_from_gen_netlist['value'], prospective_component_type_from_vlm)
-                    self.apply_direction(line_from_gen_netlist, vlm_item.get('direction'))
+                    self.set_direction(line_from_gen_netlist, vlm_item.get('direction'))
                     
                     if self.debug:
                         print(f"Debug fix_netlist (Pass 1): Updated component UID {target_persistent_uid} (VisualID {visual_id_for_this_component}) with VLM data. New class: {vlm_class}, New type: {prospective_component_type_from_vlm}, New value: {line_from_gen_netlist['value']}")

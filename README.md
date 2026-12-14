@@ -107,11 +107,11 @@ The goal is to automate the tedious manual transcription of circuits, so enginee
 
 **Cropping and segmentation (YOLO + SAM 2).** The image is first cropped to the area covered by the detected components, which removes background noise. A fine-tuned **SAM 2** then produces a binary mask of the wires; it reaches **98.7% accuracy** on circuit segmentation after training on only 267 images.
 
-**Node and connection analysis.** A custom algorithm takes the wire mask (with component areas removed) and the boxes, finds the connected traces and corners, and turns them into nodes, with fallbacks for hard images. Wires that cross without joining are kept apart where YOLO finds the crossing.
+**Node and connection analysis.** A custom algorithm takes the wire mask (with component areas removed) and the boxes, finds the connected traces and corners, and turns them into nodes, with fallbacks for hard images. Wires that cross without joining are kept apart where YOLO finds the crossing. Image processing then reads the + sign or arrow inside each source, which sets its direction.
 
 **Netlist generation in two stages.**
 1. A *valueless* netlist is written from the detected components and how they connect.
-2. An image with each component numbered is sent to a Gemini vision model (through OpenRouter), which reads each component's type and value (10 kΩ, 100 µF, 12 V…), reads which way each source points, and cross-checks YOLO's classes. The result is filtered into a SPICE-ready netlist.
+2. An image with each component numbered is sent to a Gemini vision model (through OpenRouter), which reads each component's type and value (10 kΩ, 100 µF, 12 V…), and cross-checks YOLO's classes. The result is filtered into a SPICE-ready netlist.
 
 **Simulation & interactive viewer.** DC operating point or AC analysis at a chosen frequency, run with ngspice through PySpice. You can also download a standard `.cir` SPICE netlist or open the circuit inside an embedded **Falstad CircuitJS1** viewer (complete with live oscilloscopes, parameter sliders, schematic editing, and KiCad/SPICE export).
 
@@ -172,7 +172,7 @@ The demo runs one analysis at a time from a queue. Everything below is set by en
 | Variable | Default | Meaning |
 |---|---|---|
 | `OPENROUTER_API_KEY` | *(required)* | Value reading (the "Get component values" step) |
-| `CV_VALUE_MODEL` | `google/gemini-3.8-flash` | Model that reads values and source directions. An OpenRouter id, or `groq:<id>` for Groq |
+| `CV_VALUE_MODEL` | `google/gemini-3.8-flash` | Model that reads the values. An OpenRouter id, or `groq:<id>` for Groq |
 | `GROQ_API_KEY` | *(optional)* | Only for a `groq:` model |
 | `GEMINI_API_KEY` | *(optional)* | Extra direction hints for sources; skipped when unset |
 | `CV_TORCH_THREADS` | `4` in compose | CPU threads for torch; set to your core count |
@@ -233,6 +233,10 @@ The gallery lives in `examples/examples.json` and covers core Circuits 1 topics:
 | DC series-parallel resistors | Hand-drawn 12 V source driving 4 Ω in series with 6 Ω ∥ 12 Ω |
 | Two-source DC superposition | Hand-drawn 12 V and 6 V sources feeding a 4 Ω / 6 Ω / 2 Ω tee network |
 | AC steady-state RLC circuit | Hand-drawn on lined paper: 10∠0° V source driving 100 Ω, 50j Ω, and -40j Ω |
+| Three-mesh AC circuit | Hand-drawn: 50∠-45° V source with 50 Ω, 40 Ω, j50 Ω, j75 Ω, -j40 Ω and -j50 Ω |
+| Flipped source | 10 V source with + at the bottom, 2 kΩ, 3 kΩ, and a 4 mA source pointing up (AI-generated drawing) |
+| Sideways source | 12 V source plus a 6 V source lying in the top wire, with 4 Ω, 6 Ω and 3 Ω (AI-generated drawing) |
+| Wheatstone bridge | 10 V source across a 100/200/300/400 Ω bridge with 50 Ω in the middle (AI-generated drawing) |
 
 Use `python tools/generate_examples.py` if you want clean computer-drawn reference PNGs, or `tools/prepare_examples.py` to fetch and test Wikimedia Commons candidates.
 
