@@ -32,16 +32,20 @@ components_dict = {
     'resistor': 'Resistor: A passive component.',
     'voltage.dependent': 'Voltage-Dependent Source: A voltage source whose output voltage depends on another voltage or current in the circuit. Its polarity is important.',
     'current.dc': 'DC Current: Direct current, where the current flows in one direction consistently. Its direction of flow is important.',
+    'current.ac': 'AC current source: a circle with an arrow and a phasor or sinusoidal value. Format a phasor as magnitude:phase.',
     'current.dependent': 'Current-Dependent Source: A current source whose output current depends on another current or voltage in the circuit. Its direction of flow is important.',
     'capacitor': 'Capacitor: A passive component.',
     'inductor': 'Inductor: A passive component.',
     'diode': 'Diode: A semiconductor device that primarily conducts current in one direction. Its orientation is important.'
 }
 
-# Gemini prompt for component analysis
+# Model that reads the values and the source directions, through OpenRouter.
+VALUE_MODEL = os.getenv("CV_VALUE_MODEL", "google/gemini-3.8-flash")
+
+# Prompt for component analysis
 PROMPT = """
 You are an expert electrical engineering assistant. Your task is to analyze an image of a circuit schematic.
-In the image, electrical components are marked with red ID numbers.
+In the image, electrical components are marked with blue ID numbers.
 Your goal is to identify these components and their values.
 
 Output your findings as a Python list of dictionaries. Each dictionary in the list represents one component.
@@ -50,7 +54,8 @@ Strictly adhere to the following format for each dictionary:
   {
     "id": "string_id_from_image",
     "class": "component_class_name",
-    "value": "component_value_string_or_null"
+    "value": "component_value_string_or_null",
+    "direction": "top_bottom_left_right_or_null"
   }
   // ... more components can follow
 ]
@@ -59,19 +64,21 @@ Example of a single component entry:
 {
     "id": "1",
     "class": "voltage.ac",
-    "value": "10:30"
+    "value": "10:30",
+    "direction": "top"
 }
 {
     "id": "2",
     "class": "resistor",
-    "value": "10k"
+    "value": "10k",
+    "direction": null
 }
 
 
 Key Instructions for each field in the dictionary:
 
 1.  **`id` (String):**
-    *   This MUST be the red number shown next to the component in the image.
+    *   This MUST be the blue number shown next to the component in the image.
     *   The value for 'id' MUST be a STRING (e.g., "1", "12", "27").
 
 2.  **`class` (String):**
@@ -83,15 +90,24 @@ Key Instructions for each field in the dictionary:
         *   Represent it as a STRING.
         *   Include metric prefixes directly attached to the number if present (e.g., "10k", "2.2M", "100m", "0.5u", "22n", "47p"). NO SPACE between number and prefix.
         *   Do NOT include the base unit (like Ω, F, V, A). Just the number and prefix.
-        *   For AC voltage sources (`voltage.ac`), if a phasor is given, format the value string as "magnitude:angle_in_degrees" (e.g., "120:30" for 120V at 30 degrees, "10:0").
+        *   For AC sources (`voltage.ac`, `current.ac`), if a phasor is given, format the value string as "magnitude:angle_in_degrees" (e.g., "120:30" for 120V at 30 degrees, "10:0").
         *   For complex impedance values (e.g., for capacitors or inductors if given in ohms), use the format "R+jX" or "R-jX" as a string (e.g., "5+j3.14", "100-j50").
     *   If the value is a variable name or an expression (e.g., "V_in", "R_load", "X1", "35*V_2"), use that variable name or expression as a STRING.
     *   If no value is explicitly written next to the component on the schematic, or if it's unclear (e.g., a question mark "?"), the value MUST be `null` (if generating JSON) or `None` (if generating a Python literal string).
 
+4.  **`direction` (String or null/None):** one of "top", "bottom", "left", "right", as seen in the image.
+    *   Voltage sources (a circle with + and - signs): the side of the symbol where the + sign is.
+    *   Batteries: the side with the longer plate, or the side marked + if signs are drawn.
+    *   Current sources (an arrow inside a circle or diamond): the side the arrow HEAD points to.
+    *   Diodes: the side the triangle points to (the side with the bar).
+    *   If the symbol is tilted, use the side it is closest to: "top" or "bottom" if its wires leave vertically, "left" or "right" if they leave horizontally.
+    *   Look at the symbol itself. Do not guess from how circuits are usually drawn.
+    *   Use null for every other component, and when the sign or arrow cannot be seen.
+
 General Instructions:
 
-*   Identify ONLY the components that have a clear red ID number next to them.
-*   The 'id' in your output dictionary MUST correspond to this red number.
+*   Identify ONLY the components that have a clear blue ID number next to them.
+*   The 'id' in your output dictionary MUST correspond to this blue number.
 *   If a component in the image is ambiguous, its ID is unclear, or it cannot be confidently classified using the provided list, DO NOT include it in the output list.
 *   Ensure the entire output is a valid Python list of dictionaries string, parsable by `ast.literal_eval`, or a valid JSON array of objects.
 
@@ -181,109 +197,91 @@ def gemini_labels(image_file):
 #     for line in parsed_data:
 #         line['value'] = parse_value(line['value'])
 
-def gemini_labels_openrouter(image_file):
+# Where each model is served. "groq:<id>" goes to Groq; everything else to OpenRouter.
+_PROVIDERS = {
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+}
+
+
+def _parse_labels(text):
+    """The list of components in a model's reply, which may be wrapped in a code fence."""
+    start, end = text.find("["), text.rfind("]")
+    if start < 0 or end < start:
+        raise ValueError(f"The model did not return a list: {text[:200]}")
+    body = text[start:end + 1]
+    try:
+        items = json.loads(body)
+    except json.JSONDecodeError as json_error:
+        try:
+            items = ast.literal_eval(re.sub(r"\bnull\b", "None", body))
+        except (SyntaxError, ValueError):
+            raise ValueError(f"Could not parse the model's reply: {json_error}. Reply: {body[:500]}")
+    items = [i for i in items if isinstance(i, dict)]
+    for item in items:
+        for key in ("value", "direction"):
+            if str(item.get(key)).strip().lower() in ("", "null", "none"):
+                item[key] = None
+    return items
+
+
+def read_component_labels(image, model=None):
     """
-    Uploads an image of a circuit schematic to OpenRouter (using OpenAI SDK)
-    to analyze components with a Gemini model, retrieves the components and
-    their values, and returns them in a structured format.
+    Asks a vision model for the class, value and direction of each numbered component.
 
     Args:
-        image_file (np.ndarray): Image array of the circuit schematic.
+        image (np.ndarray): The RGB circuit image with ID numbers drawn on it.
+        model (str): Model id, VALUE_MODEL by default. "groq:<id>" uses Groq.
 
     Returns:
-        dict: A dictionary with component names as keys and a list of their
-              values as entries.
+        list: One dict per component with id, class, value and direction.
     """
-    openrouter_api_key = os.getenv("OPENROUTER_API_KEY")
-    
-    if not openrouter_api_key:
-        raise ValueError("OPENROUTER_API_KEY not found in environment variables. Please set it in your .env file.")
-        
-    client = openai.OpenAI(
-        base_url="https://openrouter.ai/api/v1",
-        api_key=openrouter_api_key,
-        default_headers={
-            "HTTP-Referer": "https://app.jawadk.me/CircuitVisions/",
-            "X-Title": "CircuitVisions"
-        }
-    )
-    
-    # Convert numpy array to PIL Image
-    pil_image = Image.fromarray(image_file)
+    model = model or VALUE_MODEL
+    provider, _, name = model.partition(":")
+    if provider not in _PROVIDERS:
+        provider, name = "openrouter", model
+    base_url, key_name = _PROVIDERS[provider]
+    api_key = os.getenv(key_name)
+    if not api_key:
+        raise ValueError(f"{key_name} not found in environment variables. Please set it in your .env file.")
 
-    # Convert PIL Image to base64
     buffered = io.BytesIO()
-    pil_image.save(buffered, format="PNG")
-    base64_image = base64.b64encode(buffered.getvalue()).decode('utf-8')
-    
-    # Using OpenRouter's model
-    # OPENROUTER_MODEL = "google/gemini-2.5-pro"
-    OPENROUTER_MODEL = "google/gemini-3.8-flash"
-    print(f"Using OpenRouter model: {OPENROUTER_MODEL}")
+    Image.fromarray(image).save(buffered, format="PNG")
+    data_url = "data:image/png;base64," + base64.b64encode(buffered.getvalue()).decode("utf-8")
 
+    options = {}
+    if provider == "openrouter":
+        options["extra_headers"] = {
+            "HTTP-Referer": "https://app.jawadk.me/CircuitVisions/",
+            "X-Title": "CircuitVisions",
+        }
+    else:
+        options["reasoning_effort"] = "none"
+
+    client = openai.OpenAI(base_url=base_url, api_key=api_key, timeout=90)
+    print(f"Reading values with {model}")
     try:
         response = client.chat.completions.create(
-            model=OPENROUTER_MODEL,
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": PROMPT},
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/png;base64,{base64_image}"
-                            },
-                        },
-                    ],
-                }
-            ],
+            model=name,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": PROMPT},
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            }],
             temperature=0,
+            **options,
         )
-        
-        if not response.choices or len(response.choices) == 0:
-            raise ValueError("OpenRouter API response did not contain any choices.")
-        
-        response_text = response.choices[0].message.content
-        print(response_text)
-        
-        # Clean up the response text
-        formatted = response_text.strip('```python\n')
-        formatted = formatted.strip('```json\\n')
-        formatted = formatted.strip('```')
-        
-        try:
-            # Primary attempt: ast.literal_eval for Python-style list of dicts.
-            # Prompt asks for "a python list of dictioaries".
-            # Replace 'null' with 'None' in case the LLM uses 'null' (valid in JSON)
-            # within a structure that is otherwise a Python literal (e.g. single quotes for keys).
-            # This makes ast.literal_eval more robust to LLM variations.
-            prepared_for_ast = formatted.replace('null', 'None')
-            parsed_data = ast.literal_eval(prepared_for_ast)
-            # If successful, can add print("Successfully parsed with ast.literal_eval.") for debugging
-            return parsed_data
-        except (SyntaxError, ValueError) as e_ast:
-            # Log that the primary attempt failed and we're trying the fallback.
-            print(f"Primary parsing (ast.literal_eval) failed: {e_ast}. Trying fallback (json.loads)...")
-            # It can be helpful to see the string that failed ast.literal_eval
-            # print(f"String passed to ast.literal_eval (after .replace('null','None')): {prepared_for_ast}")
-            try:
-                # Fallback: Try json.loads.
-                # This would work if the LLM returned a strictly valid JSON string.
-                # No .replace() needed here for 'None' to 'null', as 'formatted' is the original
-                # string from LLM (after stripping ```). If it's JSON, it should use 'null'.
-                parsed_data = json.loads(formatted)
-                # If successful, can add print("Successfully parsed with json.loads as fallback.") for debugging
-                return parsed_data
-            except json.JSONDecodeError as e_json:
-                # Both parsing methods failed. Log detailed error and the problematic string.
-                print(f"Fallback parsing (json.loads) also failed: {e_json}")
-                print(f"Original formatted string that failed both parsers: {formatted}")
-                # Re-raise a comprehensive error.
-                raise ValueError(f"Failed to parse OpenRouter response. ast.literal_eval error: {e_ast}, json.loads error: {e_json}. Formatted response: {formatted}")
     except openai.APIError as e:
-        print(f"OpenRouter API Error with model {OPENROUTER_MODEL}: {e}")
-        raise ValueError(f"OpenRouter API request failed: {str(e)}")
+        raise ValueError(f"{provider} request failed for {name}: {e}")
+
+    if not response.choices:
+        raise ValueError(f"{provider} returned no answer.")
+    text = response.choices[0].message.content or ""
+    print(text)
+    return _parse_labels(text)
+
 
 def show_image(img, title="Image"):
     plt.figure(figsize=(10, 8))
@@ -429,6 +427,21 @@ def calculate_component_stats(bboxes: List[Dict]) -> Dict:
         component_stats[name]['count'] += 1
         component_stats[name]['total_conf'] += conf
     return component_stats
+
+_MEGA = re.compile(r"^([+-]?(?:\d+\.?\d*|\.\d+))\s*(?:M|[Mm][Ee][Gg])\s*(?:Ω|Ω|[Oo]hms?)?$")
+
+
+def spice_value(value, component_type):
+    """
+    Writes a mega value the way SPICE reads it. SPICE ignores case, so "1M" is 1 milli
+    and mega has to be "1Meg". Only resistors use M for mega, as in web/src/circuitjs.js;
+    a lowercase "m" stays milli.
+    """
+    if component_type != "R" or not isinstance(value, str):
+        return value
+    m = _MEGA.match(value.strip())
+    return f"{m.group(1)}Meg" if m else value
+
 
 def parse_component_value(value: str) -> Union[float, complex]:
     """

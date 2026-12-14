@@ -14,16 +14,20 @@ import time
 import uuid
 from collections import deque, OrderedDict
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Before anything reads the environment. Variables that are already set win.
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+
 logging.basicConfig(level=os.environ.get("CV_LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("circuitvision.server")
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_DIR = os.environ.get("CV_CACHE_DIR", os.path.join(BASE_DIR, "cache"))
 WEB_DIR = os.path.join(BASE_DIR, "web", "dist")
 EXAMPLES_DIR = os.path.join(BASE_DIR, "examples")

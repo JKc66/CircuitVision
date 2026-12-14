@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from copy import deepcopy
 from PySpice.Spice.Parser import SpiceParser
 from PySpice.Unit import u_Hz
-from src.utils import _parse_vlm_ac_string, safe_to_complex
+from src.utils import _parse_vlm_ac_string, safe_to_complex, spice_value
 
 def perform_dc_spice_analysis(current_netlist_content, app_logger):
     """Performs DC SPICE analysis on the provided netlist content."""
@@ -30,6 +30,12 @@ def perform_dc_spice_analysis(current_netlist_content, app_logger):
                 if parts[0]:
                     component_char = parts[0][0].upper()
                 
+                if component_char == 'R' and len(parts) >= 4:
+                    fixed_value = spice_value(parts[3], 'R')
+                    if fixed_value != parts[3]:
+                        parts[3] = fixed_value
+                        line = ' '.join(parts)
+
                 is_problematic_for_dc = False
                 if component_char in ['C', 'L'] and len(parts) >= 4:
                     value_lower = parts[3].lower()
@@ -130,7 +136,9 @@ def perform_ac_spice_analysis(active_results_data, analyzer_instance, current_ac
                 original_value = str(line_dict.get('value', ''))
                 component_type_prefix = line_dict.get('component_type', '')
 
-                if component_type_prefix in ['V', 'I']:
+                if component_type_prefix == 'R':
+                    line_dict['value'] = spice_value(line_dict.get('value'), 'R')
+                elif component_type_prefix in ['V', 'I']:
                     parsed_params = _parse_vlm_ac_string(original_value) # Imported from src.utils
                     if parsed_params:
                         line_dict['value'] = f"{parsed_params['dc_offset']} AC {parsed_params['mag']} {parsed_params['phase']}"

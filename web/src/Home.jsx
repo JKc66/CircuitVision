@@ -1,6 +1,7 @@
 import { createResource, createSignal, For, Show, onMount, onCleanup } from "solid-js";
 import { getExamples } from "./api";
 import Hero from "./Hero";
+import Limits from "./Limits";
 
 export default function Home(props) {
   const [examples] = createResource(getExamples);
@@ -127,6 +128,8 @@ export default function Home(props) {
         <div class="step"><b>3</b><span>Nodes become a SPICE netlist.</span></div>
         <div class="step"><b>4</b><span>A vision model reads the values, then ngspice &amp; CircuitJS1 simulate it.</span></div>
       </section>
+
+      <Limits />
 
       <Show when={cameraOpen()}>
         <CameraModal

@@ -212,3 +212,16 @@ The generation of the final, usable netlist involves a sophisticated multi-stage
     *   **Log Verbosity Reduction (Commit `orin`):** Suppressed verbose logging output from the `groq._base_client` by setting its log level to `WARNING`. This helps to reduce noise in the application logs, making it easier to find relevant information.
     *   **Log Message Clarification (Commit `orin`):** An existing logging message related to the automatic processing of example images was clarified. The message now more accurately reflects the condition where an example is not processed because the last processed item was an upload, even if the widget selection for the example itself did not change.
     *   *Note: The changes in commits `0919b581` ("caption"), `a51ec07b` ("classes"), and `f268692e` ("44") are understood to contribute to these overarching stability and refinement efforts. More specific technical details for these commits would require further code review.*
+
+## V. Fixes (December 14, 2026)
+
+Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXES.md).
+
+*   **Wire-to-part connections:** `is_point_near_bbox` now measures the distance to the box on both axes. Before, a wire in line with a box edge could attach from across the image.
+*   **Crossing wires:** `_get_wire_groups` keeps two wires apart where YOLO finds a crossover, instead of merging them into one node.
+*   **Source direction:** the value-reading request also returns the + side of voltage sources and the arrow direction of current sources and diodes. `apply_direction` orders the nodes from it. The result warns when a direction couldn't be read.
+*   **Mega values:** `1M` on a resistor is written as `1Meg`, because SPICE reads `M` as milli.
+*   **Value reader:** `read_component_labels` replaces `gemini_labels_openrouter` and can call OpenRouter or Groq (`CV_VALUE_MODEL`).
+*   **Deployment:** added `ecosystem.config.js` for PM2. The server loads `.env` itself at startup.
+*   **Cache:** `PIPELINE_VERSION` is now 3, so older cached results are analysed again.
+*   **Homepage:** new "What it can read" section, based on [docs/LIMITATIONS.md](docs/LIMITATIONS.md).

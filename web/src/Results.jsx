@@ -423,6 +423,7 @@ function SimTab(props) {
             </label>
             <p class="muted small">AC runs on the detected netlist, so edits here apply to DC runs only.</p>
           </Show>
+          <p class="muted small">Source directions are read from the + signs and arrows. Check them against your drawing; to flip one, swap its two node numbers{mode() === "ac" ? " in CircuitJS1 or your own SPICE tool" : ""}.</p>
           <div class="sim-actions">
             <button class="btn primary" disabled={running() || hasNone()} onClick={run}>
               {running() ? "Simulating…" : "Run SPICE analysis"}

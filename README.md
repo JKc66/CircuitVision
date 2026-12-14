@@ -59,6 +59,8 @@
 - [The demo](#the-demo)
 - [Run it](#run-it)
 - [Configuration and limits](#configuration-and-limits)
+- [Current limitations](docs/LIMITATIONS.md)
+- [Fixes](docs/FIXES.md)
 - [API](#api)
 - [Project layout](#project-layout)
 - [Example circuits](#example-circuits)
@@ -105,11 +107,11 @@ The goal is to automate the tedious manual transcription of circuits, so enginee
 
 **Cropping and segmentation (YOLO + SAM 2).** The image is first cropped to the area covered by the detected components, which removes background noise. A fine-tuned **SAM 2** then produces a binary mask of the wires; it reaches **98.7% accuracy** on circuit segmentation after training on only 267 images.
 
-**Node and connection analysis.** A custom algorithm takes the wire mask (with component areas removed) and the boxes, finds the connected traces and corners, and turns them into nodes, with fallbacks for hard images.
+**Node and connection analysis.** A custom algorithm takes the wire mask (with component areas removed) and the boxes, finds the connected traces and corners, and turns them into nodes, with fallbacks for hard images. Wires that cross without joining are kept apart where YOLO finds the crossing.
 
 **Netlist generation in two stages.**
 1. A *valueless* netlist is written from the detected components and how they connect.
-2. An image with each component numbered is sent to a Gemini vision model (through OpenRouter), which reads each component's type and value (10 kΩ, 100 µF, 12 V…) and cross-checks YOLO's classes. The result is filtered into a SPICE-ready netlist.
+2. An image with each component numbered is sent to a Gemini vision model (through OpenRouter), which reads each component's type and value (10 kΩ, 100 µF, 12 V…), reads which way each source points, and cross-checks YOLO's classes. The result is filtered into a SPICE-ready netlist.
 
 **Simulation & interactive viewer.** DC operating point or AC analysis at a chosen frequency, run with ngspice through PySpice. You can also download a standard `.cir` SPICE netlist or open the circuit inside an embedded **Falstad CircuitJS1** viewer (complete with live oscilloscopes, parameter sliders, schematic editing, and KiCad/SPICE export).
 
@@ -122,7 +124,7 @@ The web demo at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)** i
 - **Look inside.** The results have five tabs: *Overview* (detections, component table, timings), *Nodes* (SAM 2 mask, contours, node map and other debug images), *Netlist* (valueless netlist, then **Get component values** for the final netlist, plus `.cir` download), *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it) and *CircuitJS1* (opens the digitized circuit in an interactive Falstad CircuitJS1 viewer where you can tweak values, add/remove parts, attach scopes, and export to KiCad or SPICE).
 - **Share.** Every result has a link; results are cached on disk by image hash, so a repeat or an example opens instantly.
 
-`src/` is the original pipeline code, unchanged. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as the original app.
+`src/` is the pipeline from the original Streamlit app, with later fixes. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as the original app.
 
 ## Run it
 
@@ -142,7 +144,14 @@ uv sync --frozen
 .venv/bin/uvicorn api.server:app --host 127.0.0.1 --port 8502
 ```
 
-The server reads `.env`, listens on `127.0.0.1:8502`, and caches results in `./cache`. The first start loads the models (about 20 s) and then analyses the example circuits once, so they open instantly. Run it under your usual process manager (PM2 or similar) for auto-restarts and logs.
+The server reads `.env`, listens on `127.0.0.1:8502`, and caches results in `./cache`. The first start loads the models (about 20 s) and then analyses the example circuits once, so they open instantly. To keep it running with auto-restarts and logs, use the included PM2 file:
+
+```bash
+pm2 start ecosystem.config.js && pm2 save
+pm2 logs circuitvision
+```
+
+It sets the port, CPU threads and ngspice path. Secrets stay in `.env`.
 
 `requirements.txt` is generated from `uv.lock` for pip users (`uv export --frozen --no-hashes --no-dev --no-emit-project`).
 
@@ -163,6 +172,8 @@ The demo runs one analysis at a time from a queue. Everything below is set by en
 | Variable | Default | Meaning |
 |---|---|---|
 | `OPENROUTER_API_KEY` | *(required)* | Value reading (the "Get component values" step) |
+| `CV_VALUE_MODEL` | `google/gemini-3.8-flash` | Model that reads values and source directions. An OpenRouter id, or `groq:<id>` for Groq |
+| `GROQ_API_KEY` | *(optional)* | Only for a `groq:` model |
 | `GEMINI_API_KEY` | *(optional)* | Extra direction hints for sources; skipped when unset |
 | `CV_TORCH_THREADS` | `4` in compose | CPU threads for torch; set to your core count |
 | `CV_IP_HEADER` | `cf-connecting-ip,x-forwarded-for` | Headers holding the visitor's IP, first match wins |
@@ -208,6 +219,8 @@ examples/       example gallery (examples.json + images)
 tools/          generate_examples.py (Circuits 1 PNGs) and prepare_examples.py (Wikimedia Commons candidates)
 models/         configs/ is tracked; weights come from download_models.py
 static/         images and figures for the README
+docs/           current limitations, and fixes with how they were tested
+ecosystem.config.js  PM2 process file
 ```
 
 ## Example circuits

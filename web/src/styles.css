@@ -135,6 +135,16 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .step { display: flex; gap: 8px; align-items: flex-start; font-size: 0.76rem; color: var(--muted); border-left: 2px solid var(--primary); padding: 2px 0 2px 9px; }
 .step b { color: var(--primary); }
 
+.limits { margin-top: 12px; }
+.limits-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.limit { background: var(--panel); border: 1px solid var(--border); padding: 12px 14px; }
+.limit h3 { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin-bottom: 8px; }
+.limit h3::before { content: "✓"; color: var(--primary); }
+.limit.check h3::before { content: "!"; color: var(--warn); }
+.limit.no h3::before { content: "✕"; color: var(--error); }
+.limit ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; line-height: 1.5; color: #b8b8b8; }
+.limits-tip { margin: 10px 0 0; line-height: 1.5; }
+
 /* --- wait screen --- */
 .wait-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
 .scan-frame { position: relative; background: #fff; border: 1px solid var(--border); overflow: hidden; min-height: 220px; max-height: 300px; display: flex; align-items: center; justify-content: center; }
@@ -268,6 +278,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 @media (max-width: 820px) {
   .home-top { grid-template-columns: 1fr; gap: 14px; }
   .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .limits-grid { grid-template-columns: 1fr; }
   .how { grid-template-columns: 1fr 1fr; }
   .wait-main, .wait-extra, .sim-grid { grid-template-columns: 1fr; }
   .cjs-frame { height: 540px; }

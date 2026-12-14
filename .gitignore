@@ -32,3 +32,6 @@ web/public/og.png
 # scratch notes
 progress.md
 combined_output.md
+
+# local experiments, not part of the app
+experiments/

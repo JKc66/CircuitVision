@@ -7,7 +7,7 @@ import numpy as np
 import cv2
 import streamlit as st
 from PIL import Image, ImageOps
-from src.utils import non_max_suppression_by_confidence, gemini_labels_openrouter, non_max_suppression_by_area
+from src.utils import non_max_suppression_by_confidence, read_component_labels, non_max_suppression_by_area
 
 def process_new_upload(uploaded_file, upload_dir_path, app_logger):
     """Handles the processing of a newly uploaded image file."""
@@ -359,7 +359,7 @@ def handle_final_netlist_generation(current_analyzer, active_results_dict, app_l
         
         try:
             app_logger.debug("Calling Gemini for component labeling using (potentially cropped) enumerated image...")
-            gemini_info = gemini_labels_openrouter(enum_img) 
+            gemini_info = read_component_labels(enum_img) 
             app_logger.debug(f"Received information for {len(gemini_info) if gemini_info else 0} components from Gemini")
             app_logger.info(f"GEMINI BARE OUTPUT (gemini_info): {gemini_info}")
             active_results_dict['vlm_stage2_output'] = gemini_info

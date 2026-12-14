@@ -45,7 +45,7 @@ export function parseScalarValue(raw, type) {
   let s = stripBaseUnit(String(raw));
   if (!s || /^none$/i.test(s)) return null;
 
-  const m = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(meg|[fpnuµμmkKMgtGT])?$/);
+  const m = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([mM][eE][gG]|[fpnuµμmkKMgtGT])?$/);
   if (!m) return null;
 
   const num = Number(m[1]);

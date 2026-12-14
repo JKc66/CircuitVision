@@ -6,6 +6,7 @@ from copy import deepcopy
 import matplotlib.pyplot as plt
 from .utils import (
     load_classes,
+    spice_value,
     non_max_suppression_by_area
 )
 
@@ -824,27 +825,12 @@ class CircuitAnalyzer():
         """
 
         px, py = point
-        xmin = bbox['xmin']
-        ymin = bbox['ymin']
-        xmax = bbox['xmax']
-        ymax = bbox['ymax']
+        # Distance outside the box on each axis (0 when inside its span). Both must
+        # be small: near in x but far in y is not a touch.
+        dx = max(bbox['xmin'] - px, 0, px - bbox['xmax'])
+        dy = max(bbox['ymin'] - py, 0, py - bbox['ymax'])
+        return dx <= pixel_threshold and dy <= pixel_threshold
 
-        # 1. Check if the point is inside the bounding box
-        if xmin <= px <= xmax and ymin <= py <= ymax:
-            return True  # Point is inside, so it's definitely near
-
-        # 2. If not inside, calculate distances to edges and apply threshold
-        dist_left = abs(px - xmin)
-        dist_right = abs(px - xmax)
-        dist_top = abs(py - ymin)
-        dist_bottom = abs(py - ymax)
-
-        if (dist_left <= pixel_threshold or dist_right <= pixel_threshold or
-            dist_top <= pixel_threshold or dist_bottom <= pixel_threshold):
-            return True
-        else:
-            return False
-    
     def get_emptied_mask(self, image, bboxes):
         mask = self.segment_circuit(image)
         if self.debug:
@@ -1283,6 +1269,153 @@ class CircuitAnalyzer():
         
         return cropped_image, adjusted_bboxes, crop_debug_info
 
+    def _touch_threshold(self, component_class):
+        """How far (px, at height 600) a wire may end from a part and still touch it."""
+        if component_class in self.source_components:
+            return 20
+        if component_class in ('diode', 'diode.light_emitting', 'diode.zener', 'transistor.bjt', 'transistor.fet'):
+            return 8
+        return 6
+
+    def _contact_point(self, piece, bbox):
+        """The point where a wire piece meets a part's box, or None if it doesn't touch it."""
+        threshold = self._touch_threshold(bbox['class'])
+        x, y, w, h = cv2.boundingRect(piece)
+        if bbox['xmax'] < x or bbox['xmin'] > x + w or bbox['ymax'] < y or bbox['ymin'] > y + h:
+            return None
+        points = [tuple(int(v) for v in p[0]) for p in piece]
+        points = [p for p in points if self.is_point_near_bbox(p, bbox, threshold)]
+        if not points:
+            return None
+
+        def distance(p):
+            return max(bbox['xmin'] - p[0], 0, p[0] - bbox['xmax']) + max(bbox['ymin'] - p[1], 0, p[1] - bbox['ymax'])
+
+        nearest = min(distance(p) for p in points)
+        points = [p for p in points if distance(p) <= nearest + 2]
+        return (sum(p[0] for p in points) // len(points), sum(p[1] for p in points) // len(points))
+
+    def _crossing_arms(self, mask, bbox):
+        """The points where wires enter a crossover box, in order around its edge."""
+        h, w = mask.shape[:2]
+        x0, y0 = max(1, int(bbox['xmin'])), max(1, int(bbox['ymin']))
+        x1, y1 = min(w - 2, int(bbox['xmax'])), min(h - 2, int(bbox['ymax']))
+        if x1 - x0 < 6 or y1 - y0 < 6:
+            return None, []
+        # Walk one pixel outside the box, clockwise.
+        ring = [(x, y0 - 1) for x in range(x0 - 1, x1 + 2)] + [(x1 + 1, y) for y in range(y0, y1 + 2)] + \
+               [(x, y1 + 1) for x in range(x1, x0 - 2, -1)] + [(x0 - 1, y) for y in range(y1, y0 - 1, -1)]
+        on = [mask[y, x] > 0 for x, y in ring]
+        if all(on) or not any(on):
+            return (x0, y0, x1, y1), []
+        start = next(i for i in range(len(on)) if not on[i])
+        arms, run = [], []
+        for k in range(1, len(on) + 1):
+            i = (start + k) % len(on)
+            if on[i]:
+                run.append(ring[i])
+            elif run:
+                arms.append(run[len(run) // 2])
+                run = []
+        return (x0, y0, x1, y1), arms
+
+    def _get_wire_groups(self, enhanced, bboxes, area_threshold=0.0004):
+        """
+        Splits the wire mask into electrical nodes.
+
+        Two wires that cross without a dot are one blob in the mask. Where YOLO found a
+        crossover with exactly four wires entering it, the box is cut out and opposite arms
+        are joined again, so each wire keeps its own node. The cut is undone when it would
+        leave a wire that reaches fewer than two parts, because then the wires must meet.
+
+        Returns (groups, image, touches): groups have id, contour (largest piece), pieces and
+        rectangle; touches[id] maps a bbox index to the point where the node meets that part.
+        """
+        # Wires are white; a mostly white mask is inverted.
+        mask = ((enhanced < 255) if cv2.mean(enhanced)[0] > 127 else (enhanced > 0)).astype(np.uint8)
+        min_area = area_threshold * mask.shape[0] * mask.shape[1]
+
+        crossings = []
+        junctions = [((b['xmin'] + b['xmax']) / 2, (b['ymin'] + b['ymax']) / 2) for b in bboxes if b['class'] == 'junction']
+        for b in bboxes:
+            if b['class'] != 'crossover':
+                continue
+            if any(b['xmin'] <= x <= b['xmax'] and b['ymin'] <= y <= b['ymax'] for x, y in junctions):
+                continue  # a dot: the wires are joined
+            box, arms = self._crossing_arms(mask, b)
+            if len(arms) == 4:
+                crossings.append((box, arms))
+
+        while True:
+            cut = mask.copy()
+            for (x0, y0, x1, y1), _ in crossings:
+                cut[y0:y1 + 1, x0:x1 + 1] = 0
+            # RETR_CCOMP also returns wires that sit inside a closed loop of another wire.
+            pieces, hierarchy = cv2.findContours(cut, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+            pieces = [p for i, p in enumerate(pieces) if hierarchy[0][i][3] == -1]
+            _, components = cv2.connectedComponents(cut, connectivity=8)
+            piece_of = {int(components[p[0][0][1], p[0][0][0]]): i for i, p in enumerate(pieces)}
+
+            parent = list(range(len(pieces)))
+
+            def find(i):
+                while parent[i] != i:
+                    i = parent[i]
+                return i
+
+            def piece_at(point):
+                return piece_of.get(int(components[point[1], point[0]]))
+
+            for _, arms in crossings:
+                for a, b in ((arms[0], arms[2]), (arms[1], arms[3])):
+                    i, j = piece_at(a), piece_at(b)
+                    if i is not None and j is not None:
+                        parent[find(i)] = find(j)
+
+            members = {}
+            for i in range(len(pieces)):
+                members.setdefault(find(i), []).append(pieces[i])
+            members = {root: ps for root, ps in members.items() if sum(cv2.contourArea(p) for p in ps) > min_area}
+
+            found = {}
+            for root, ps in members.items():
+                found[root] = {}
+                for i, b in enumerate(bboxes):
+                    if b['class'] in self.non_components:
+                        continue
+                    contact = next((c for c in (self._contact_point(p, b) for p in ps) if c), None)
+                    if contact:
+                        found[root][i] = contact
+
+            def reach(arm):
+                i = piece_at(arm)
+                return len(found.get(find(i), {})) if i is not None else 0
+
+            wrong = [c for c in crossings if reach(c[1][0]) < 2 or reach(c[1][1]) < 2]
+            if not wrong:
+                break
+            crossings.remove(wrong[0])  # undo one at a time: it can repair the others
+
+        groups, touches = [], {}
+        image = np.zeros((mask.shape[0], mask.shape[1], 3), dtype=np.uint8)
+        colors = [(0, 255, 0), (0, 0, 255), (255, 255, 0), (0, 255, 255), (255, 0, 255), (255, 128, 0),
+                  (128, 0, 255), (0, 255, 128), (255, 192, 203), (173, 216, 230), (255, 165, 0),
+                  (127, 255, 212), (240, 230, 140), (255, 105, 180)]
+        for gid, (root, ps) in enumerate(members.items()):
+            contour = max(ps, key=cv2.contourArea)
+            groups.append({'id': gid, 'contour': contour, 'pieces': ps,
+                           'area': sum(cv2.contourArea(p) for p in ps) / mask.size,
+                           'rectangle': cv2.boundingRect(np.concatenate(ps))})
+            touches[gid] = found[root]
+            cv2.drawContours(image, ps, -1, colors[gid % len(colors)], 2)
+            x, y, w, h = cv2.boundingRect(contour)
+            m = cv2.moments(contour)
+            cx, cy = (int(m['m10'] / m['m00']), int(m['m01'] / m['m00'])) if m['m00'] else (x, y)
+            cv2.putText(image, str(gid), (cx + 10, cy + 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 0, 0), 2)
+        if self.debug and crossings:
+            print(f"Node Conn: kept the wires apart at {len(crossings)} crossing(s)")
+        return groups, image, touches
+
     def get_node_connections(self, _image_for_context, processing_wire_mask, bboxes_relative_to_mask):
         if self.debug:
             print(f"Node Connections: Received processing_wire_mask shape: {processing_wire_mask.shape if processing_wire_mask is not None else 'None'}, {len(bboxes_relative_to_mask)} bboxes.")
@@ -1367,84 +1500,38 @@ class CircuitAnalyzer():
         if self.debug:
             self.show_image(enhanced, 'Enhanced Processing Mask')
             
-        contours, contour_image_viz = self.get_contours(enhanced)
+        contours, contour_image_viz, touches = self._get_wire_groups(enhanced, processing_bboxes_resized)
         if self.debug:
             self.show_image(contour_image_viz, 'Contours on Resized Processing Mask')
-            
-        nodes = {item['id']:{'id': item['id'], 'components': [], 'contour': item['contour']} for item in contours}
-        
-        rects_image_viz = contour_image_viz.copy()
-        connection_points_on_contours = [] # <<< Initialize list to store connection points
 
-        # Loop through the bboxes that were resized along with the processing_mask_resized
+        nodes = {item['id']: {'id': item['id'], 'components': [], 'contour': item['contour'],
+                              'pieces': item['pieces']} for item in contours}
+
+        rects_image_viz = contour_image_viz.copy()
+        connection_points_on_contours = []
+
         for i, bbox_comp_proc_resized in enumerate(processing_bboxes_resized):
             if bbox_comp_proc_resized['class'] in self.non_components:
                 continue
-            
-            if self.debug: 
-                cv2.rectangle(rects_image_viz, 
-                              (int(bbox_comp_proc_resized['xmin']), int(bbox_comp_proc_resized['ymin'])), 
-                              (int(bbox_comp_proc_resized['xmax']), int(bbox_comp_proc_resized['ymax'])), 
+
+            if self.debug:
+                cv2.rectangle(rects_image_viz,
+                              (int(bbox_comp_proc_resized['xmin']), int(bbox_comp_proc_resized['ymin'])),
+                              (int(bbox_comp_proc_resized['xmax']), int(bbox_comp_proc_resized['ymax'])),
                               (255, 100, 100), 1)
 
             for contour_item in contours:
-                c_xmin_contour, c_ymin_contour, c_width_contour, c_height_contour = contour_item['rectangle']
-                c_xmax_contour = c_xmin_contour + c_width_contour
-                c_ymax_contour = c_ymin_contour + c_height_contour
-                
-                if self.debug: 
-                     cv2.rectangle(rects_image_viz, (c_xmin_contour, c_ymin_contour), (c_xmax_contour, c_ymax_contour), color=(0, 255, 0), thickness=1)
-    
-                # Broad phase using resized coordinates
-                if bbox_comp_proc_resized['xmax'] < c_xmin_contour or bbox_comp_proc_resized['xmin'] > c_xmax_contour or \
-                   bbox_comp_proc_resized['ymax'] < c_ymin_contour or bbox_comp_proc_resized['ymin'] > c_ymax_contour:
+                contact = touches[contour_item['id']].get(i)
+                if contact is None:
                     continue
-                
-                for point_array in contour_item['contour']:
-                    point = tuple(point_array[0]) # Point is in resized coordinate system
-                    
-                    # Determine pixel threshold based on component type
-                    current_pixel_threshold = 6 # Default
-                    component_class_for_threshold = bbox_comp_proc_resized['class']
-                    # self.source_components is defined in __init__
-                    # Check if component_class_for_threshold is in the set of source components
-                    if component_class_for_threshold in self.source_components: 
-                        current_pixel_threshold = 20 # Larger threshold for sources (increased from 10 to 20)
-                    # Check if component_class_for_threshold is in a list of other sensitive components
-                    elif component_class_for_threshold in ['diode', 'diode.light_emitting', 'diode.zener', 'transistor.bjt', 'transistor.fet']:
-                        current_pixel_threshold = 8
+                # Boxes stay in the resized system, the same one as the contours.
+                component = deepcopy(bbox_comp_proc_resized)
+                component['contact'] = contact  # where this wire meets the part
+                nodes[contour_item['id']]['components'].append(component)
+                connection_points_on_contours.append(contact)
+                if self.debug:
+                    print(f"Node Conn: Added comp UID {component.get('persistent_uid')} to node {contour_item['id']}")
 
-                    # is_point_near_bbox expects bbox_comp_proc_resized (already in resized system)
-                    if self.is_point_near_bbox(point, bbox_comp_proc_resized, pixel_threshold=current_pixel_threshold):
-                        # IMPORTANT: Store the component from processing_bboxes_resized to align coordinate systems
-                        # for geometric reasoning with node contours. persistent_uid and semantic_direction
-                        # should have been copied by resize_bboxes.
-                        target_bbox_to_add = deepcopy(processing_bboxes_resized[i])
-                        
-                        component_unique_ref = target_bbox_to_add.get('persistent_uid')
-                        # Fallback if persistent_uid is somehow missing (should not happen with current crop logic)
-                        if component_unique_ref is None: 
-                             if self.debug: 
-                                print(f"WARNING: persistent_uid missing for component: {target_bbox_to_add.get('class')}")
-                             component_unique_ref = (target_bbox_to_add['class'], target_bbox_to_add['xmin'], target_bbox_to_add['ymin'], target_bbox_to_add['xmax'], target_bbox_to_add['ymax'])
-
-                        is_already_added = False
-                        for existing_comp_node_data in nodes[contour_item['id']]['components']:
-                            existing_comp_ref = existing_comp_node_data.get('persistent_uid')
-                            if existing_comp_ref is None: # Fallback for existing components in node if UID was missing
-                                existing_comp_ref = (existing_comp_node_data['class'], existing_comp_node_data['xmin'], existing_comp_node_data['ymin'], existing_comp_node_data['xmax'], existing_comp_node_data['ymax'])
-                            
-                            if existing_comp_ref == component_unique_ref:
-                                is_already_added = True
-                                break
-                        
-                        if not is_already_added:
-                            nodes[contour_item['id']]['components'].append(target_bbox_to_add)
-                            connection_points_on_contours.append(point) # <<< Store the connection point
-                            if self.debug:
-                                print(f"Node Conn: Added comp UID {target_bbox_to_add.get('persistent_uid')} to node {contour_item['id']}")
-                        break # Found connection for this contour and component
-        
         if self.debug:
             self.show_image(rects_image_viz, "Nodes - Contour/ResizedProcBBox Overlaps")
 
@@ -1549,7 +1636,8 @@ class CircuitAnalyzer():
             new_nodes_list.append({
                 'id': 0, 
                 'components': valid_nodes[chosen_ground_node_old_id]['components'],
-                'contour': valid_nodes[chosen_ground_node_old_id]['contour'] # Contour is from resized space
+                'contour': valid_nodes[chosen_ground_node_old_id]['contour'], # Contour is from resized space
+                'pieces': valid_nodes[chosen_ground_node_old_id]['pieces']
             })
             
             next_node_id_val = 1
@@ -1563,7 +1651,8 @@ class CircuitAnalyzer():
                     new_nodes_list.append({
                         'id': next_node_id_val,
                         'components': node_data['components'],
-                        'contour': node_data['contour'] # Contour is from resized space
+                        'contour': node_data['contour'], # Contour is from resized space
+                        'pieces': node_data['pieces']
                     })
                     next_node_id_val += 1
         # Fallback if ground node wasn't determined (should be rare if valid_nodes exist)
@@ -1577,7 +1666,8 @@ class CircuitAnalyzer():
                     new_nodes_list.append({
                         'id': next_node_id_val,
                         'components': node_data['components'],
-                        'contour': node_data['contour']
+                        'contour': node_data['contour'],
+                        'pieces': node_data['pieces']
                     })
                     next_node_id_val += 1
 
@@ -1592,7 +1682,7 @@ class CircuitAnalyzer():
             if M['m00'] != 0:
                 cx = int(M['m10'] / M['m00'])
                 cy = int(M['m01'] / M['m00'])
-                cv2.drawContours(final_node_viz_image, [node_item_final['contour']], -1, (0, 255, 0), 2) 
+                cv2.drawContours(final_node_viz_image, node_item_final['pieces'], -1, (0, 255, 0), 2) 
                 cv2.putText(final_node_viz_image, str(node_item_final['id']), 
                             (cx-10, cy+10), cv2.FONT_HERSHEY_SIMPLEX, 
                             0.9, (0, 0, 255), 2) 
@@ -1759,6 +1849,11 @@ class CircuitAnalyzer():
                 # from the component dict that was processed (which is in contour space).
                 # The original `component` dict already has these.
                 line.update(deepcopy(component)) 
+                # Where each of the two nodes meets the part, for setting the direction later.
+                line['contacts'] = {
+                    n['id']: c['contact'] for n in node_list for c in n['components']
+                    if c.get('persistent_uid') == persistent_uid and c.get('contact')
+                }
                 # Ensure xmin, ymin etc. are not overwritten if present in component by line.update(component)
                 # by ensuring component_bbox fields are not in `line` before update, or handle carefully.
                 # For now, component dict has xmin,ymin (in contour space) and other important fields.
@@ -1768,6 +1863,34 @@ class CircuitAnalyzer():
                 netlist.append(line)
         
         return netlist
+
+    def apply_direction(self, line, side):
+        """
+        Orders a source's or diode's nodes from the side the vision model read.
+
+        `side` is 'top', 'bottom', 'left' or 'right': the + side of a voltage source, or the
+        side the arrow points to for a current source or diode. SPICE wants + first for V
+        and E, and the side the current enters (the arrow's tail) first for I, G and D.
+        Returns True when the order was set from the image.
+        """
+        kind = line.get('component_type')
+        if kind not in ('V', 'E', 'I', 'G', 'D'):
+            return False
+        line['direction_read'] = False
+        nodes = [line.get('node_1'), line.get('node_2')]
+        contacts = line.get('contacts') or {}
+        side = str(side or '').strip().lower()
+        if side not in ('top', 'bottom', 'left', 'right') or any(n not in contacts for n in nodes) or nodes[0] == nodes[1]:
+            return False
+        axis = 0 if side in ('left', 'right') else 1
+        low, high = sorted(nodes, key=lambda n: contacts[n][axis])
+        size = (line['xmax'] - line['xmin'], line['ymax'] - line['ymin'])[axis]
+        if contacts[high][axis] - contacts[low][axis] < 0.25 * size:
+            return False  # both wires are level on this axis, so the answer doesn't fit the drawing
+        named, other = (low, high) if side in ('left', 'top') else (high, low)
+        line['node_1'], line['node_2'] = (named, other) if kind in ('V', 'E') else (other, named)
+        line['direction_read'] = True
+        return True
 
     def fix_netlist(self, netlist, vlm_out, all_enumerated_bboxes):
         # First Pass: Update component information (class, type, value) from VLM output
@@ -1841,6 +1964,10 @@ class CircuitAnalyzer():
                     
                     if vlm_class == 'gnd':
                         line_from_gen_netlist['node_2'] = 0
+
+                    line_from_gen_netlist['value'] = spice_value(
+                        line_from_gen_netlist['value'], prospective_component_type_from_vlm)
+                    self.apply_direction(line_from_gen_netlist, vlm_item.get('direction'))
                     
                     if self.debug:
                         print(f"Debug fix_netlist (Pass 1): Updated component UID {target_persistent_uid} (VisualID {visual_id_for_this_component}) with VLM data. New class: {vlm_class}, New type: {prospective_component_type_from_vlm}, New value: {line_from_gen_netlist['value']}")

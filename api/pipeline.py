@@ -259,6 +259,12 @@ def run_final_netlist(state: dict):
     with st_shim.capture({"active_results": results}) as ctx:
         handle_final_netlist_generation(analyzer, results, log)
         messages = [m for m in ctx.messages if m["level"] != "success"]
+    unread = [f"{line['component_type']}{line['component_num']}" for line in results.get("netlist") or []
+              if line.get("component_type") in ("V", "I") and not line.get("direction_read")]
+    if unread and results.get("vlm_stage2_output"):
+        messages.append({"level": "warning", "text":
+                         f"No + sign or arrow could be read for {', '.join(unread)}. The first node is taken as +, "
+                         "or as the side current flows in from. Swap the two nodes if your drawing differs."})
     final = {
         "netlist_text": results.get("netlist_text"),
         "vlm_output": jsonable(results.get("vlm_stage2_output")),
