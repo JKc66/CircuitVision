@@ -49,6 +49,7 @@ function downloadText(filename, content) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const TOUCH = window.matchMedia("(pointer: coarse)").matches;
 const pretty = (cls) => (cls || "").replace(/[._]/g, " ");
 
 export default function Results(props) {
@@ -169,7 +170,7 @@ export default function Results(props) {
                       <tr>
                         <td>{pretty(cls)}</td>
                         <td>{s.count}</td>
-                        <td>
+                        <td class="conf-cell">
                           <div class="conf"><div style={{ width: `${Math.round(s.avg_conf * 100)}%` }} /></div>
                           <span class="muted small">{Math.round(s.avg_conf * 100)}%</span>
                         </td>
@@ -252,7 +253,7 @@ export default function Results(props) {
       <Show when={zoom()}>
         <div class="lightbox" onClick={() => setZoom(null)} role="dialog" aria-label={IMAGE_TITLES[zoom()]}>
           <img src={url(zoom())} alt={IMAGE_TITLES[zoom()]} />
-          <span class="lightbox-cap">{IMAGE_TITLES[zoom()]} · click to close</span>
+          <span class="lightbox-cap">{IMAGE_TITLES[zoom()]} · {TOUCH ? "tap" : "click"} to close</span>
         </div>
       </Show>
     </div>
@@ -359,6 +360,7 @@ function SimTab(props) {
   const [out, setOut] = createSignal(null);
   const [err, setErr] = createSignal(null);
   const [running, setRunning] = createSignal(false);
+  let outRef;
   const mode = () => detectMode(props.text);
   const hasNone = () => /\bNone\b/.test(props.text);
   const cjs = createMemo(() => buildCircuitJsXml(props.text, { freqHz: Number(props.freq) || 60 }));
@@ -374,6 +376,8 @@ function SimTab(props) {
     setErr(null);
     try {
       setOut(await api.simulate(props.result.hash, props.text, Number(props.freq) || 60, props.edited));
+      // On narrow screens the results are below the editor, out of sight.
+      if (window.matchMedia("(max-width: 820px)").matches) outRef?.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) {
       setErr(e.message);
       setOut(null);
@@ -442,13 +446,13 @@ function SimTab(props) {
           <Show when={err()}><p class="note error">{err()}</p></Show>
         </div>
 
-        <div class="sim-out">
+        <div class="sim-out" ref={outRef}>
           <Show when={out()} fallback={<div class="card muted sim-empty">Results show up here.</div>}>
             <For each={out().messages || []}>{(m) => <p class={`note ${m.level}`}>{m.text}</p>}</For>
             <Table title="Node voltages" data={out().voltages} />
             <Table title="Branch currents" data={out().currents} />
             <Show when={out().plot}>
-              <figure class="figure"><img src={out().plot} alt="Phasor diagram" /><figcaption>Voltage and current phasors</figcaption></figure>
+              <figure class="figure phasors"><img src={out().plot} alt="Phasor diagram" /><figcaption>Voltage and current phasors</figcaption></figure>
             </Show>
             <Show when={out().spice}>
               <details class="card"><summary>SPICE netlist that ran</summary><pre class="pre">{out().spice}</pre></details>

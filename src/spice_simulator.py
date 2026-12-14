@@ -6,6 +6,31 @@ from PySpice.Spice.Parser import SpiceParser
 from PySpice.Unit import u_Hz
 from src.utils import _parse_vlm_ac_string, safe_to_complex, spice_value
 
+def phasor_figure(voltages, currents):
+    """Draw voltage and current phasors, one above the other so they stay readable on a phone."""
+    ink, grid = "#e0e0e0", "#3a3a3a"
+    colors = ["#00ff7f", "#6bc7ff", "#ffcc4d", "#ff6b6b", "#c792ea", "#ff9e64", "#f4efe2"]
+    fig, axes = plt.subplots(2, 1, figsize=(5, 10), subplot_kw={"projection": "polar"}, facecolor="#121212")
+    for ax, title, phasors in ((axes[0], "Voltage phasors (V)", voltages), (axes[1], "Current phasors (A)", currents)):
+        ax.set_facecolor("#1a1a1a")
+        # Longest first, so a short phasor isn't hidden under a long one at the same angle.
+        for i, (name, value) in enumerate(sorted(phasors.items(), key=lambda kv: -abs(kv[1]))):
+            angle, mag = np.angle(value), np.abs(value)
+            ax.plot([angle, angle], [0, mag], color=colors[i % len(colors)], label=name,
+                    marker="o", markevery=[1], linewidth=2.5)
+        ax.set_rmax(max((abs(v) for v in phasors.values()), default=0) * 1.15 or 1)
+        ax.set_title(title, color=ink, fontsize=13, pad=14)
+        ax.tick_params(colors=ink, labelsize=10)
+        ax.yaxis.set_major_locator(plt.MaxNLocator(4))
+        ax.grid(True, color=grid)
+        ax.spines["polar"].set_color(grid)
+        if phasors:
+            ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=min(4, len(phasors)), fontsize=10,
+                      labelcolor=ink, frameon=False, handlelength=1.2, columnspacing=1.2)
+    fig.tight_layout(h_pad=2)
+    return fig
+
+
 def perform_dc_spice_analysis(current_netlist_content, app_logger):
     """Performs DC SPICE analysis on the provided netlist content."""
     try:
@@ -235,7 +260,7 @@ def perform_ac_spice_analysis(active_results_data, analyzer_instance, current_ac
                 number_of_points=1
             )
             
-            node_voltages_ac_display = {}
+            node_voltages_ac_display, node_phasors = {}, {}
             for node_name_ac, val_waveform_ac in analysis_ac.nodes.items():
                 value_to_convert, is_complex = None, False
                 if hasattr(val_waveform_ac, 'as_ndarray'):
@@ -247,12 +272,13 @@ def perform_ac_spice_analysis(active_results_data, analyzer_instance, current_ac
                 
                 if value_to_convert is not None:
                     complex_voltage = safe_to_complex(value_to_convert) # Imported from src.utils
+                    node_phasors[f"V({node_name_ac})"] = complex_voltage
                     mag, phase = np.abs(complex_voltage), np.angle(complex_voltage, deg=True)
                     node_voltages_ac_display[str(node_name_ac)] = f"{mag:.3f} ∠ {phase:.2f}° V"
                 else:
                     node_voltages_ac_display[str(node_name_ac)] = "Error (no data)"
 
-            branch_currents_ac_display = {}
+            branch_currents_ac_display, branch_phasors = {}, {}
             for branch_name, val_waveform in analysis_ac.branches.items():
                 value_to_convert_b, is_complex_b = None, False
                 if hasattr(val_waveform, 'as_ndarray'):
@@ -264,6 +290,7 @@ def perform_ac_spice_analysis(active_results_data, analyzer_instance, current_ac
 
                 if value_to_convert_b is not None:
                     complex_current = safe_to_complex(value_to_convert_b)
+                    branch_phasors[f"I({branch_name})"] = complex_current
                     mag, phase = np.abs(complex_current), np.angle(complex_current, deg=True)
                     branch_currents_ac_display[str(branch_name)] = f"{mag:.3f} ∠ {phase:.2f}° A"
                 else:
@@ -281,36 +308,7 @@ def perform_ac_spice_analysis(active_results_data, analyzer_instance, current_ac
             if analysis_ac:
                 st.markdown("### AC Analysis Plots")
                 try:
-                    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5), subplot_kw={'projection': 'polar'})
-                    max_v_mag = 0
-                    for node, val_waveform in analysis_ac.nodes.items():
-                        if len(val_waveform) > 0 and str(node) != '0':
-                            complex_val = safe_to_complex(val_waveform[0])
-                            mag, angle = np.abs(complex_val), np.angle(complex_val)
-                            max_v_mag = max(max_v_mag, mag)
-                            ax1.plot([0, angle], [0, mag], label=f'V({node})', marker='o', linewidth=2)
-                    ax1.set_title('Voltage Phasors')
-                    ax1.set_rmax(max_v_mag * 1.2 if max_v_mag > 0 else 1)
-                    ax1.grid(True)
-                    ax1.legend()
-                    ax1.set_xlabel('Phase (degrees)')
-                    ax1.set_ylabel('Magnitude (V)')
-                    
-                    max_i_mag = 0
-                    for branch, val_waveform in analysis_ac.branches.items():
-                        if len(val_waveform) > 0:
-                            complex_val = safe_to_complex(val_waveform[0])
-                            mag, angle = np.abs(complex_val), np.angle(complex_val)
-                            max_i_mag = max(max_i_mag, mag)
-                            ax2.plot([0, angle], [0, mag], label=str(branch), marker='o', linewidth=2)
-                    ax2.set_title('Current Phasors')
-                    ax2.set_rmax(max_i_mag * 1.2 if max_i_mag > 0 else 1)
-                    ax2.grid(True)
-                    ax2.legend()
-                    ax2.set_xlabel('Phase (degrees)')
-                    ax2.set_ylabel('Magnitude (A)')
-                    
-                    plt.tight_layout()
+                    fig = phasor_figure(node_phasors, branch_phasors)
                     st.pyplot(fig)
                     st.caption("Phasor diagram showing voltage and current magnitudes and phase angles.")
                     plt.close(fig)

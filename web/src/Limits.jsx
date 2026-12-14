@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { createSignal, For, onCleanup } from "solid-js";
 
 // Keep in step with docs/LIMITATIONS.md.
 const GROUPS = [
@@ -35,6 +35,13 @@ const GROUPS = [
 ];
 
 export default function Limits() {
+  // Three open lists side by side on a wide screen; on a phone they fold to their titles.
+  const query = window.matchMedia("(min-width: 821px)");
+  const [wide, setWide] = createSignal(query.matches);
+  const onChange = (e) => setWide(e.matches);
+  query.addEventListener("change", onChange);
+  onCleanup(() => query.removeEventListener("change", onChange));
+
   return (
     <section class="limits" id="limits">
       <div class="section-head">
@@ -44,12 +51,12 @@ export default function Limits() {
       <div class="limits-grid">
         <For each={GROUPS}>
           {(g) => (
-            <div class={`limit ${g.kind}`}>
-              <h3>{g.title}</h3>
+            <details class={`limit ${g.kind}`} open={wide()}>
+              <summary tabIndex={wide() ? -1 : 0} onClick={(e) => wide() && e.preventDefault()}><h3>{g.title}</h3></summary>
               <ul>
                 <For each={g.items}>{(t) => <li>{t}</li>}</For>
               </ul>
-            </div>
+            </details>
           )}
         </For>
       </div>

@@ -48,7 +48,20 @@ main { flex: 1; }
 .topbar nav a { color: var(--muted); text-decoration: none; font-size: 0.9rem; }
 .topbar nav a:hover { color: var(--primary); }
 
-.footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 0.75rem; padding: 12px 0 12px; border-top: 1px solid var(--border); margin-top: 14px; }
+.footer { margin-top: 28px; border-top: 1px solid var(--border); padding: 18px 0 14px; font-size: 0.8rem; color: var(--muted); }
+.footer a { color: #c4c4c4; text-decoration: none; }
+.footer a:hover { color: var(--primary); }
+.foot-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: 20px 32px; }
+.foot-col h2 { font-size: 0.8rem; color: var(--text); margin-bottom: 8px; }
+.foot-col ul { list-style: none; margin: 0; padding: 0; }
+.foot-col li a { display: inline-block; padding: 4px 0; }
+.foot-team .person { display: flex; align-items: center; gap: 14px; color: #c4c4c4; }
+.person > span:first-child { min-width: 14ch; }
+.person-links { display: flex; }
+.foot-team .person-links a { display: flex; padding: 8px; color: var(--muted); }
+.foot-team .person-links a:hover { color: var(--primary); }
+.foot-note { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin: 16px 0 0; font-size: 0.75rem; }
+.foot-note a { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 
 /* --- buttons --- */
 .btn { font: inherit; font-weight: 500; font-size: 0.9rem; padding: 10px 18px; border-radius: 0; border: 1px solid transparent; cursor: pointer; transition: background-color .2s, border-color .2s, box-shadow .2s, color .2s; }
@@ -127,7 +140,7 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .badge { position: absolute; top: 6px; right: 6px; background: var(--primary); color: #000; font-size: 0.68rem; padding: 2px 6px; font-weight: 600; }
 .ex-text { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.76rem; }
 .ex-text span { color: var(--muted); }
-.ex-text small { color: #666; font-size: 0.65rem; }
+.ex-text small { color: #8a8a8a; font-size: 0.65rem; }
 .skeleton { height: 200px; background: linear-gradient(90deg, #1a1a1a 25%, #242424 50%, #1a1a1a 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; cursor: default; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
@@ -138,6 +151,8 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .limits { margin-top: 12px; }
 .limits-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .limit { background: var(--panel); border: 1px solid var(--border); padding: 12px 14px; }
+.limit summary { list-style: none; }
+.limit summary::-webkit-details-marker { display: none; }
 .limit h3 { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin-bottom: 8px; }
 .limit h3::before { content: "✓"; color: var(--primary); }
 .limit.check h3::before { content: "!"; color: var(--warn); }
@@ -226,7 +241,7 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .tabs button.active { color: var(--primary); border-bottom-color: var(--primary); }
 .tab-body { padding-top: 16px; animation: fade .25s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 .figure { margin: 0; }
 .img-btn { padding: 0; border: 1px solid var(--border); background: #fff; cursor: zoom-in; width: 100%; display: block; }
 .img-btn img { width: 100%; max-height: 420px; object-fit: contain; }
@@ -236,6 +251,7 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .table td { padding: 7px 8px; border-bottom: 1px solid #262626; vertical-align: middle; }
 .table td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--primary); }
 .conf { display: inline-block; width: 90px; height: 6px; background: #2a2a2a; vertical-align: middle; margin-right: 8px; }
+.conf-cell { white-space: nowrap; }
 .conf div { height: 100%; background: var(--primary); }
 
 .code { border: 1px solid var(--border); background: var(--input); display: flex; flex-direction: column; min-height: 140px; }
@@ -258,6 +274,8 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .field { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 0.82rem; }
 .field input { font: inherit; width: 120px; background: var(--input); color: var(--text); border: 1px solid var(--border-2); padding: 6px 8px; }
 .sim-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.phasors { margin-top: 16px; }
+.phasors img { width: 100%; max-width: 420px; margin: 0 auto; }
 .sim-empty { min-height: 140px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; }
 
 .netlist-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
@@ -278,7 +296,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 @media (max-width: 820px) {
   .home-top { grid-template-columns: 1fr; gap: 14px; }
   .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .limits-grid { grid-template-columns: 1fr; }
+  .limits-grid { grid-template-columns: 1fr; gap: 8px; }
+  .limit { padding: 0 14px; }
+  .limit summary { cursor: pointer; }
+  .limit h3 { margin: 0; min-height: 44px; }
+  .limit h3::after { content: "+"; margin-left: auto; color: var(--muted); font-size: 1.1rem; }
+  .limit[open] h3::after { content: "−"; }
+  .limit ul { padding-bottom: 14px; }
+  .sim-out { scroll-margin-top: 8px; }
   .how { grid-template-columns: 1fr 1fr; }
   .wait-main, .wait-extra, .sim-grid { grid-template-columns: 1fr; }
   .cjs-frame { height: 540px; }
@@ -304,23 +329,49 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .drop-actions { width: 100%; }
   .drop-actions .btn { flex: 1 1 130px; }
   .section-head { margin: 16px 0 8px; }
-  .gallery {
-    display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding-left: 12px;
-    margin-right: -12px;
-    padding: 2px 12px 8px 0;
-    scrollbar-width: none;
-  }
-  .gallery::-webkit-scrollbar { display: none; }
-  .ex-card { flex: 0 0 78%; scroll-snap-align: start; }
-  .ex-thumb { aspect-ratio: 16 / 9; }
-  .ex-text { padding: 10px; gap: 2px; }
-  .ex-text small { font-size: 0.65rem; }
+  .gallery { gap: 10px; }
+  .skeleton { height: 150px; }
+  .ex-text { padding: 8px 9px 9px; gap: 4px; flex: 1; justify-content: space-between; }
+  .ex-text span { display: none; }
   .how { grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 16px; }
   .step { font-size: 0.74rem; padding-left: 8px; }
-  .footer { margin-top: 20px; padding: 16px 0 14px; }
+
+  /* Finger-sized targets, and 16px inputs so iOS doesn't zoom in on focus. */
+  .btn, .btn.small { min-height: 44px; justify-content: center; }
+  .topbar nav a { padding: 10px 0 10px 12px; }
+  .link { padding: 10px 6px; margin: -10px -6px; }
+  .note .link { padding: 0; margin: 0; }
+  .answer { min-height: 44px; }
+  .editor, .field input { font-size: 16px; }
+  .field input { min-height: 44px; }
+  details.card { padding: 0 16px; }
+  details.card > summary { padding: 14px 0; }
+  details.card[open] { padding-bottom: 16px; }
+  details.card[open] > summary { margin-bottom: 0; }
+
+  .card { padding: 14px; margin-top: 12px; }
+  .tabs { gap: 0; justify-content: space-between; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { font-size: 0.73rem; padding: 0 5px; min-height: 44px; }
+  .tab-body { padding-top: 12px; }
+  .grid2, .sim-grid { gap: 12px; }
+  .conf { width: 56px; }
+
+  .sim-actions .btn, .netlist-actions .btn, .cjs-actions .btn { flex: 1 1 auto; padding-left: 12px; padding-right: 12px; font-size: 0.82rem; text-align: center; }
+  .sim-actions .btn.primary, .netlist-actions .btn.primary { flex-basis: 100%; order: -1; }
+  .cjs-actions { width: 100%; }
+  /* Leaves part of the page visible, so there is somewhere to scroll past the simulator. */
+  .cjs-frame { height: min(540px, 68vh); }
+
+  .scan-frame { min-height: 0; }
+  .flow { display: none; }
+  .lightbox { padding: 12px; }
+
+  .foot-main { grid-template-columns: 1fr 1fr; gap: 18px 16px; }
+  .foot-team { grid-column: 1 / -1; }
+  .foot-team .person { justify-content: space-between; }
+  .foot-team .person-links a { padding: 13px; }
+  .foot-team .person-links { margin-right: -13px; }
+  .foot-col li a { padding: 8px 0; }
 }
 .btn.spaced { margin-top: 14px; }

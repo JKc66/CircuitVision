@@ -3,6 +3,8 @@ import { getExamples } from "./api";
 import Hero from "./Hero";
 import Limits from "./Limits";
 
+const TOUCH = window.matchMedia("(pointer: coarse)").matches;
+
 export default function Home(props) {
   const [examples] = createResource(getExamples);
   const [drag, setDrag] = createSignal(false);
@@ -65,8 +67,10 @@ export default function Home(props) {
               <path d="M24 32V8M15 17l9-9 9 9" />
             </svg>
           </div>
-          <p class="drop-title">Drop a circuit image here</p>
-          <p class="drop-sub">Drop, paste, pick a file, or snap a hand-drawn circuit (JPG, PNG, WebP up to 8 MB).</p>
+          <p class="drop-title">{TOUCH ? "Add a circuit photo" : "Drop a circuit image here"}</p>
+          <p class="drop-sub">
+            {TOUCH ? "Pick a file or take a photo of a drawing" : "Drop, paste, pick a file, or snap a hand-drawn circuit"} (JPG, PNG, WebP up to 8 MB).
+          </p>
           <div class="drop-actions">
             <button
               type="button"

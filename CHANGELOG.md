@@ -226,3 +226,6 @@ Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXE
 *   **Cache:** `PIPELINE_VERSION` is now 4, so older cached results are analysed again.
 *   **Homepage:** new "What it can read" section, based on [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 *   **Examples:** four new circuits: three-mesh AC, flipped source, sideways source and Wheatstone bridge.
+*   **Phasor plot:** it now uses each phasor's real angle. Before, the plot dropped the imaginary part and drew every phasor along the horizontal axis; the numbers in the tables were right.
+*   **Phone layout:** all example cards and result tabs are visible without swiping, buttons are finger-sized, the limitation lists fold, and a simulation scrolls to its results.
+*   **Footer:** links to the team, the code, the docs and the tools the app is built with.

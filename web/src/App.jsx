@@ -3,6 +3,7 @@ import * as api from "./api";
 import Home from "./Home";
 import WaitScreen from "./WaitScreen";
 import Results from "./Results";
+import Footer from "./Footer";
 
 const SYNTHETIC_STAGES = [
   { key: "detect", label: "Finding components", sec: 0.55 },
@@ -88,6 +89,7 @@ export default function App() {
       models: "ready",
     });
     setView("waiting");
+    window.scrollTo(0, 0);
 
     const step = () => {
       if (runId !== syntheticRun) return;
@@ -128,6 +130,7 @@ export default function App() {
         setPreview(previewUrl);
         setJob(res.job);
         setView("waiting");
+        window.scrollTo(0, 0);
         poll(res.job.id);
       }
     } catch (e) {
@@ -216,10 +219,7 @@ export default function App() {
         </Switch>
       </main>
 
-      <footer class="footer">
-        <span>YOLOv11 + SAM 2 + a vision LLM + ngspice + CircuitJS1</span>
-        <span>Demo limits apply, so please be gentle.</span>
-      </footer>
+      <Footer />
     </div>
   );
 }
