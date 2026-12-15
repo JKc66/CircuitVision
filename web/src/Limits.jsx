@@ -1,37 +1,36 @@
 import { createSignal, For, onSettled } from "solid-js";
 
-// Keep in step with docs/LIMITATIONS.md.
+// Keep in step with docs/LIMITATIONS.md. Short on purpose: the details are there.
 const GROUPS = [
   {
     kind: "ok",
-    title: "Works today",
+    title: "Works",
     items: [
-      "Resistors, capacitors and inductors",
-      "Independent DC and AC voltage sources, batteries and current sources",
-      "DC operating point, and AC phasors at one frequency",
-      "Simple impedances such as j50 Ω or -j40 Ω",
+      ["Resistors, capacitors, inductors"],
+      ["DC and AC sources", "voltage, current, batteries"],
+      ["DC operating point"],
+      ["AC phasors at one frequency", "j50, -j40, 10:30"],
     ],
   },
   {
     kind: "check",
-    title: "Check the result",
+    title: "Double-check",
     items: [
-      "Source direction (read from the + sign or arrow — double-check faint signs)",
-      "Wires that cross without joining: about 4 in 10 crossings are missed, and those wires are treated as connected",
-      "Connections between parts drawn close together",
-      "Mixed AC and DC sources in one circuit (DC sources act as 0 V in AC mode)",
-      "Every value, before you trust an answer",
+      ["Source directions", "faint + signs"],
+      ["Wires that cross without a dot"],
+      ["Parts drawn very close together"],
+      ["AC and DC sources together", "DC counts as 0 V in AC"],
+      ["Every value it read"],
     ],
   },
   {
     kind: "no",
-    title: "Not supported yet",
+    title: "Not yet",
     items: [
-      "Dependent sources, op-amps, transistors and transformers",
-      "Switches, diodes and open terminals (a, b) in SPICE (diodes open in CircuitJS1)",
-      "Transients over time in the SPICE run; CircuitJS1 can show them",
-      "Editing netlists in AC SPICE runs (edits apply to DC; edit AC in CircuitJS1)",
-      "Circuits with only symbols, like R₁ and Vₛ, until you type in numbers",
+      ["Dependent sources, op-amps, transistors"],
+      ["Diodes, switches, transients", "open them in CircuitJS1"],
+      ["Open terminals a, b"],
+      ["Symbols without numbers", "R₁, Vₛ"],
     ],
   },
 ];
@@ -58,14 +57,15 @@ export default function Limits() {
             <details class={`limit ${g.kind}`} open={wide()}>
               <summary tabindex={wide() ? -1 : 0} onClick={(e) => wide() && e.preventDefault()}><h3>{g.title}</h3></summary>
               <ul>
-                <For each={g.items}>{(t) => <li>{t}</li>}</For>
+                <For each={g.items}>{([t, note]) => <li>{t}{note && <small>{note}</small>}</li>}</For>
               </ul>
             </details>
           )}
         </For>
       </div>
       <p class="muted small limits-tip">
-        For the best result: one circuit per photo, flat paper, even light, a dark pen, and each value written next to its part.
+        Best with one circuit per photo, flat paper, even light, a dark pen and each value beside its part.{" "}
+        <a href="https://github.com/JKc66/CircuitVision/blob/main/docs/LIMITATIONS.md" target="_blank" rel="noopener">All limits</a>
       </p>
     </section>
   );

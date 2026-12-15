@@ -11,6 +11,7 @@ from .utils import (
 )
 
 from .source_direction import is_sine, read_direction, upright
+from .direction_debug import direction_figure, source_row
 
 # +++ SAM 2 Imports +++
 import torch
@@ -1870,8 +1871,11 @@ class CircuitAnalyzer():
         The final type (voltage or current) is only known after the values are read, so
         both readings are kept on the line as node ids, and set_direction picks the right
         one. `image_rgb` is the cropped image the netlist came from.
+
+        Returns an image of how each source was read, for the Nodes tab, or None.
         """
         gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
+        rows = []
         scale = gray.shape[0] / 600  # boxes and contacts are at height 600
         for line in netlist:
             nodes, contacts = [line.get('node_1'), line.get('node_2')], line.get('contacts') or {}
@@ -1892,7 +1896,17 @@ class CircuitAnalyzer():
             except Exception as e:
                 print(f"Could not read the direction of {line.get('persistent_uid')}: {e}")
                 continue
+            try:
+                name = f"{line.get('component_type')}{line.get('component_num')} · {line.get('class')}"
+                rows.append(source_row(image_rgb, symbol, box, first, second, name, nodes)[0])
+            except Exception as e:
+                print(f"Could not draw the direction of {line.get('persistent_uid')}: {e}")
             self.set_direction(line)
+        try:
+            return direction_figure(rows)
+        except Exception as e:
+            print(f"Could not draw the source directions: {e}")
+            return None
 
     def set_direction(self, line, side=None):
         """

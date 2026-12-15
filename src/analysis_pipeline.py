@@ -179,7 +179,8 @@ def run_initial_netlist_generation(current_analyzer, identified_nodes, img_for_a
         try:
             app_logger.debug("Step 3: Generating initial netlist...")
             valueless_netlist_generated = current_analyzer.generate_netlist_from_nodes(identified_nodes)
-            current_analyzer.read_source_directions(valueless_netlist_generated, img_for_analysis)
+            active_results_dict['direction_image'] = current_analyzer.read_source_directions(
+                valueless_netlist_generated, img_for_analysis)
             valueless_netlist_text = '\n'.join([current_analyzer.stringify_line(line) for line in valueless_netlist_generated])
             app_logger.debug(f"Generated initial netlist with {len(valueless_netlist_generated)} components")
             

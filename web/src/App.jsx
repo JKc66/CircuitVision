@@ -4,6 +4,7 @@ import Home from "./Home";
 import WaitScreen from "./WaitScreen";
 import Results from "./Results";
 import Footer from "./Footer";
+import ThemeToggle from "./ThemeToggle";
 
 const SYNTHETIC_STAGES = [
   { key: "detect", label: "Finding components", sec: 0.55 },
@@ -197,6 +198,7 @@ export default function App() {
         </a>
         <nav>
           <a href="https://github.com/JKc66/CircuitVision" target="_blank" rel="noopener">GitHub</a>
+          <ThemeToggle />
         </nav>
       </header>
 

@@ -60,6 +60,11 @@ def _sign(marks, box, inner):
     hold the - sign: one separate straight stroke. Its angle doesn't matter, because on a
     sideways source people draw it either along the wire or across it.
     """
+    return _sign_parts(marks, box, inner)[0]
+
+
+def _sign_parts(marks, box, inner):
+    """_sign's answer, with the pixels of the + crossing and of the - stroke it found (or None)."""
     x, y, w, h = box
     marks = cv2.dilate(marks, np.ones((3, 3), np.uint8))
     length = max(9, int(0.13 * h))
@@ -72,7 +77,7 @@ def _sign(marks, box, inner):
     place = (ys - y) / h - 0.5
     top, bottom = np.sum(place < -0.04), np.sum(place > 0.04)
     if max(top, bottom) < 12 or max(top, bottom) < 2.5 * min(top, bottom):
-        return None
+        return None, tall, None
     above = top > bottom
 
     n, strokes, stats, centres = cv2.connectedComponentsWithStats(marks)
@@ -87,23 +92,29 @@ def _sign(marks, box, inner):
             continue
         (_, _), sides, _ = cv2.minAreaRect(np.argwhere(strokes == i).astype(np.float32))
         if max(sides) > 0.09 * h and max(sides) > 1.6 * min(sides) and stats[i][4] > 0.5 * sides[0] * sides[1]:
-            return "top" if above else "bottom"
-    return None
+            return ("top" if above else "bottom"), tall, (strokes == i)
+    return None, tall, None
 
 
 def _arrow(marks, box):
     """The end with the arrow head: the wider end of the tallest stroke."""
+    return _arrow_parts(marks, box)[0]
+
+
+def _arrow_parts(marks, box):
+    """_arrow's answer, with the pixels of the stroke it measured (or None)."""
     x, y, w, h = box
     n, labels, stats, centres = cv2.connectedComponentsWithStats(cv2.dilate(marks, np.ones((3, 3), np.uint8)))
     tall = [i for i in range(1, n) if stats[i][3] > 0.35 * h and 0.2 < (centres[i][0] - x) / w < 0.8]
     if not tall:
-        return None
-    ys, xs = np.where(labels == max(tall, key=lambda i: stats[i][3]))
+        return None, None
+    stroke = labels == max(tall, key=lambda i: stats[i][3])
+    ys, xs = np.where(stroke)
     third = (ys.max() - ys.min()) / 3
     a, b = np.ptp(xs[ys < ys.min() + third]), np.ptp(xs[ys > ys.max() - third])
     if max(a, b) < 1.3 * min(a, b) + 2:
-        return None
-    return "top" if a > b else "bottom"
+        return None, stroke
+    return ("top" if a > b else "bottom"), stroke
 
 
 def _wave(marks, box, inner):
@@ -151,8 +162,11 @@ def upright(gray, box, first, second):
     return cv2.warpAffine(gray, turn, (w, h), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE)
 
 
-def _readings(gray):
-    """The marks inside the circle, its box and its inside, for each way of cleaning the crop."""
+def cleanings(gray):
+    """
+    Every way of cleaning the crop: the pen strokes, the circle's inside, its box, the part
+    of the inside that is read and the marks there. The symbol is first scaled to SIZE.
+    """
     gray = cv2.resize(gray, (SIZE, SIZE), interpolation=cv2.INTER_AREA if gray.shape[0] > SIZE else cv2.INTER_CUBIC)
     for window in (15, 25):
         for level in (0.7, 1.0):
@@ -164,7 +178,13 @@ def _readings(gray):
                 box = cv2.boundingRect(disc)
                 for rim in (7, 13, 19):
                     inner = cv2.erode(disc, np.ones((rim, rim), np.uint8))
-                    yield cv2.bitwise_and(mask, inner), box, inner
+                    yield mask, disc, box, inner, cv2.bitwise_and(mask, inner)
+
+
+def _readings(gray):
+    """The marks inside the circle, its box and its inside, for each way of cleaning the crop."""
+    for _, _, box, inner, marks in cleanings(gray):
+        yield marks, box, inner
 
 
 def is_sine(gray):

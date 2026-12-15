@@ -45,6 +45,8 @@ IMAGE_KEYS = [
     "node_mask",
     "enhanced_mask",
     "connection_points_image",
+    "crop_image",
+    "direction_image",
     "enum_img",
 ]
 
@@ -111,6 +113,74 @@ def decode_image(data: bytes, max_side: int = 3000) -> np.ndarray:
         scale = max_side / max(w, h)
         img = img.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
     return np.array(img)
+
+
+EXIF_TAGS = {271: "Camera make", 272: "Camera model", 274: "Orientation", 305: "Software", 306: "Date taken"}
+ORIENTATION = {1: "upright", 2: "mirrored", 3: "upside down", 4: "flipped vertically", 5: "mirrored and turned",
+               6: "turned 90° clockwise", 7: "mirrored and turned", 8: "turned 90° anticlockwise"}
+
+
+def image_info(data: bytes, used_shape=None) -> dict:
+    """What the uploaded file was, for the Pipeline tab: format, size and a few EXIF tags."""
+    info = {"bytes": len(data)}
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            info.update(format=img.format, mode=img.mode, size=list(img.size))
+            exif = img.getexif()
+            tags = {name: str(exif[k])[:60] for k, name in EXIF_TAGS.items() if k in exif}
+            o = exif.get(274)
+            if o:
+                tags["Orientation"] = f"{o} ({ORIENTATION.get(o, 'unknown')})"
+            info["exif"] = tags
+            info["rotated"] = bool(o and o != 1)
+    except Exception:
+        log.exception("Could not read the image details")
+    if used_shape is not None:
+        info["used_size"] = [int(used_shape[1]), int(used_shape[0])]
+    return info
+
+
+def _box(b):
+    return tuple(int(round(v)) for v in b) if b is not None and len(b) == 4 else None
+
+
+def crop_summary(info: dict) -> dict:
+    """The crop decision in a few plain fields."""
+    info = info or {}
+    return {
+        "applied": bool(info.get("crop_applied")),
+        "reason": info.get("reason_for_no_crop"),
+        "from": list(info.get("original_image_dims") or []),
+        "to": list(info.get("cropped_image_dims") or []),
+        "padding": info.get("padding_value"),
+        "clusters": info.get("num_clusters_found"),
+        "text_widened": len(info.get("text_bboxes_that_expanded_crop") or []),
+        "window": list(_box(info.get("final_crop_window_abs")) or []),
+    }
+
+
+def crop_picture(image_rgb, raw_boxes, info):
+    """The original image with every detection, the padded window and the final crop; outside it is dimmed."""
+    img = np.ascontiguousarray(image_rgb).copy()
+    t = max(2, round(max(img.shape[:2]) / 450))
+    final = _box((info or {}).get("final_crop_window_abs"))
+    if final and (info or {}).get("crop_applied"):
+        x0, y0, x1, y1 = final
+        dim = (img * 0.35).astype(np.uint8)
+        dim[y0:y1, x0:x1] = img[y0:y1, x0:x1]
+        img = dim
+    for b in raw_boxes or []:
+        cv2.rectangle(img, (int(b["xmin"]), int(b["ymin"])), (int(b["xmax"]), int(b["ymax"])), (150, 150, 150), max(1, t // 2))
+    basis = _box((info or {}).get("crop_basis_bbox_before_padding"))
+    if basis:
+        cv2.rectangle(img, basis[:2], basis[2:], (255, 204, 77), t)
+    for tb in (info or {}).get("text_bboxes_that_expanded_crop") or []:
+        c = _box(tb.get("coords_text_box_abs"))
+        if c:
+            cv2.rectangle(img, c[:2], c[2:], (200, 120, 255), t)
+    if final:
+        cv2.rectangle(img, final[:2], final[2:], (0, 220, 110), t * 2)
+    return img
 
 
 def to_png(arr) -> bytes | None:
@@ -186,6 +256,11 @@ def run_analysis(image_rgb: np.ndarray, on_stage=None):
 
         stage("segment")
         img, bboxes, sam_mask = run_segmentation_and_cropping(analyzer, active_results, timings, log)
+        try:
+            active_results["crop_image"] = crop_picture(
+                image_rgb, active_results.get("bboxes_orig_coords_nms"), active_results.get("crop_debug_info"))
+        except Exception:
+            log.exception("Could not draw the crop image")
 
         stage("reclassify")
         run_terminal_reclassification(analyzer, img, bboxes, timings, log)
@@ -228,6 +303,8 @@ def run_analysis(image_rgb: np.ndarray, on_stage=None):
         "node_count": len(active_results.get("nodes") or []),
         "netlist_valueless": active_results.get("valueless_netlist_text"),
         "netlist_no_direction": active_results.get("valueless_netlist_text_no_llama_dir"),
+        "crop": crop_summary(active_results.get("crop_debug_info")),
+        "detections": len(active_results.get("bboxes_orig_coords_nms") or []),
         "messages": messages,
     }
     images = {k: to_png(active_results.get(k)) for k in IMAGE_KEYS}

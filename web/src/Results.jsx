@@ -6,7 +6,7 @@ import { buildCircuitJsXml, buildSpiceFile } from "./circuitjs";
 
 const TABS = [
   ["overview", "Overview"],
-  ["nodes", "Nodes"],
+  ["pipeline", "Pipeline"],
   ["netlist", "Netlist"],
   ["sim", "Simulation"],
   ["circuitjs", "CircuitJS1"],
@@ -22,6 +22,8 @@ const IMAGE_TITLES = {
   node_mask: "Emptied mask",
   enhanced_mask: "Enhanced mask",
   connection_points_image: "Connection points",
+  crop_image: "Crop window",
+  direction_image: "Source directions",
   enum_img: "Image sent to the vision model",
 };
 
@@ -52,6 +54,22 @@ function downloadText(filename, content) {
 }
 
 const TOUCH = window.matchMedia("(pointer: coarse)").matches;
+
+// The pipeline's own step names, shortened for the page.
+const STEP_NAMES = {
+  "YOLO Component Detection": "Detect parts (YOLO)",
+  "YOLO-based Image Cropping": "Crop",
+  "SAM2 Segmentation on YOLO-Cropped Image": "Trace wires (SAM 2)",
+  "SAM2 Segmentation on Original Image": "Trace wires (SAM 2)",
+  "Terminal Reclassification": "Check terminals",
+  "VLM Direction Enrichment": "Direction hint (Gemini)",
+  "Node Analysis": "Connect nodes",
+  "Netlist Generation": "Netlist and directions",
+};
+const stepName = (k) => STEP_NAMES[k] || k;
+const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+const human = (s) => (s || "").replace(/_/g, " ");
+const secs = (v) => (v < 0.01 ? "<0.01s" : `${v}s`);
 const pretty = (cls) => (cls || "").replace(/[._]/g, " ");
 
 export default function Results(props) {
@@ -79,6 +97,7 @@ export default function Results(props) {
 
   const url = (k) => r().image_urls?.[k];
 
+  const maxTime = createMemo(() => Math.max(0.01, ...Object.values(r().timings || {})));
   const componentCount = createMemo(() =>
     Object.values(r().stats || {}).reduce((n, s) => n + s.count, 0)
   );
@@ -144,53 +163,45 @@ export default function Results(props) {
               <Figure k="original_image" />
               <Figure k="annotated_image" />
             </div>
-            <div class="card">
-              <h3>Components found</h3>
-              <table class="table">
-                <thead><tr><th>Type</th><th>Count</th><th>Confidence</th></tr></thead>
-                <tbody>
-                  <For each={Object.entries(r().stats || {})}>
+            <div class="grid2 overview-facts">
+              <div class="card">
+                <h3>Components found</h3>
+                <ul class="bars">
+                  <For each={Object.entries(r().stats || {}).sort((a, b) => b[1].count - a[1].count)}>
                     {([cls, s]) => (
-                      <tr>
-                        <td>{pretty(cls)}</td>
-                        <td>{s.count}</td>
-                        <td class="conf-cell">
-                          <div class="conf"><div style={{ width: `${Math.round(s.avg_conf * 100)}%` }} /></div>
-                          <span class="muted small">{Math.round(s.avg_conf * 100)}%</span>
-                        </td>
-                      </tr>
+                      <li>
+                        <span class="bar-label">{pretty(cls)} <b>×{s.count}</b></span>
+                        <span class="bar-track"><span style={{ width: `${Math.round(s.avg_conf * 100)}%` }} /></span>
+                        <span class="bar-val">{Math.round(s.avg_conf * 100)}%</span>
+                      </li>
                     )}
                   </For>
-                </tbody>
-              </table>
-            </div>
-            <details class="card">
-              <summary>Time per step</summary>
-              <table class="table">
-                <tbody>
+                </ul>
+                <p class="muted small bars-note">Bars show YOLO's average confidence.</p>
+              </div>
+              <div class="card">
+                <h3>Time per step</h3>
+                <ul class="bars">
                   <For each={Object.entries(r().timings || {})}>
-                    {([k, v]) => <tr><td>{k}</td><td>{v}s</td></tr>}
+                    {([k, v]) => (
+                      <li>
+                        <span class="bar-label">{stepName(k)}</span>
+                        <span class="bar-track"><span style={{ width: `${Math.max(1.5, (v / maxTime()) * 100)}%` }} /></span>
+                        <span class="bar-val">{secs(v)}</span>
+                      </li>
+                    )}
                   </For>
-                </tbody>
-              </table>
-              <Figure k="yolo_raw_image" />
-            </details>
+                </ul>
+                <p class="muted small bars-note">
+                  Every step's images are in the{" "}
+                  <button class="link" onClick={() => setTab("pipeline")}>Pipeline</button> tab.
+                </p>
+              </div>
+            </div>
           </Match>
 
-          <Match when={tab() === "nodes"}>
-            <div class="grid2">
-              <Figure k="sam2_output" />
-              <Figure k="node_visualization" />
-            </div>
-            <details class="card">
-              <summary>More debug images</summary>
-              <div class="grid2">
-                <Figure k="contour_image" />
-                <Figure k="connection_points_image" />
-                <Figure k="node_mask" />
-                <Figure k="enhanced_mask" />
-              </div>
-            </details>
+          <Match when={tab() === "pipeline"}>
+            <PipelineTab result={r()} Figure={Figure} />
           </Match>
 
           <Match when={tab() === "netlist"}>
@@ -240,6 +251,144 @@ export default function Results(props) {
           <span class="lightbox-cap">{IMAGE_TITLES[zoom()]} · {TOUCH ? "tap" : "click"} to close</span>
         </div>
       </Show>
+    </div>
+  );
+}
+
+function Stage(props) {
+  return (
+    <section class={["stage-card", { wide: props.wide }]}>
+      <div class="stage-info">
+        <div class="stage-title">
+          <span class="step-num">{props.num}</span>
+          <h3>{props.title}</h3>
+          <Show when={props.time != null}><span class="muted small stage-sec">{secs(props.time)}</span></Show>
+        </div>
+        <p class="muted small">{props.text}</p>
+        <Show when={props.facts?.filter(Boolean).length}>
+          <ul class="facts">
+            <For each={props.facts.filter(Boolean)}>{(f) => <li>{f}</li>}</For>
+          </ul>
+        </Show>
+        {props.extra}
+      </div>
+      <div class="stage-imgs">{props.children}</div>
+    </section>
+  );
+}
+
+function PipelineTab(props) {
+  const r = () => props.result;
+  const t = (...keys) => {
+    const v = keys.map((k) => r().timings?.[k]).filter((x) => x != null);
+    return v.length ? Math.round(v.reduce((a, b) => a + b, 0) * 100) / 100 : null;
+  };
+  const img = () => r().image || {};
+  const crop = () => r().crop || {};
+  const exif = () => Object.entries(img().exif || {});
+  const size = (s) => (s?.length === 2 ? `${s[0]}×${s[1]}` : null);
+  const F = props.Figure;
+  return (
+    <div class="pipeline">
+      <Stage
+        num="01"
+        title="Input"
+        text="The photo as uploaded. Phones often store photos sideways, so the EXIF orientation is applied first."
+        facts={[
+          img().format && `${img().format} · ${size(img().size)}${img().bytes ? ` · ${kb(img().bytes)}` : ""}`,
+          img().used_size && size(img().used_size) !== size(img().size) && `Scaled to ${size(img().used_size)}`,
+          img().format && (img().rotated ? "Turned upright from its EXIF data" : "No EXIF rotation needed"),
+        ]}
+        extra={
+          <Show when={exif().length}>
+            <details class="mini">
+              <summary>EXIF data</summary>
+              <table class="table compact">
+                <tbody><For each={exif()}>{([k, v]) => <tr><td>{k}</td><td>{v}</td></tr>}</For></tbody>
+              </table>
+            </details>
+          </Show>
+        }
+      >
+        <F k="original_image" />
+      </Stage>
+      <Stage
+        num="02"
+        title="Detect parts"
+        time={t("YOLO Component Detection", "Terminal Reclassification")}
+        text="YOLOv11 boxes every part, label, junction and crossing. Duplicate boxes are removed by confidence."
+        facts={[r().detections && `${r().detections} boxes on the full image`]}
+      >
+        <F k="yolo_raw_image" />
+      </Stage>
+      <Stage
+        num="03"
+        title="Crop"
+        time={t("YOLO-based Image Cropping")}
+        text="The image is cut to the main group of parts, widened for nearby value labels, so the next steps see less background."
+        facts={[
+          crop().applied ? `${size(crop().from)} → ${size(crop().to)}` : r().crop && `Not cropped: ${human(crop().reason) || "no reason given"}`,
+          crop().applied && crop().padding != null && `${crop().padding} px padding`,
+          crop().applied && `${crop().text_widened} value label${crop().text_widened === 1 ? "" : "s"} widened it`,
+        ]}
+        extra={
+          <Show when={r().image_urls?.crop_image}>
+            <p class="legend small">
+              <i class="sw amber" />parts <i class="sw violet" />labels that widened it <i class="sw green" />crop
+            </p>
+          </Show>
+        }
+      >
+        <F k="crop_image" />
+      </Stage>
+      <Stage
+        num="04"
+        title="Trace the wires"
+        time={t("SAM2 Segmentation on YOLO-Cropped Image", "SAM2 Segmentation on Original Image")}
+        text="A fine-tuned SAM 2 paints every wire. This is nearly all of the run time on the CPU."
+      >
+        <F k="sam2_output" />
+        <F k="contour_image" />
+      </Stage>
+      <Stage
+        num="05"
+        title="Connect nodes"
+        time={t("Node Analysis")}
+        text="The parts are cut out of the wire mask. Each piece of wire left is a node, and a part joins the nodes that touch its box."
+        facts={[`${r().node_count} nodes`]}
+      >
+        <F k="node_mask" />
+        <F k="enhanced_mask" />
+        <F k="connection_points_image" />
+        <F k="node_visualization" />
+      </Stage>
+      <Show when={r().image_urls?.direction_image}>
+        <Stage
+          num="06"
+          title="Source directions"
+          wide
+          text="Each source is turned so its wires leave at the top and the bottom. A + is where two strokes cross, and an arrow is wider at its head. 24 clean-ups of the crop vote; when they don't agree, the vision model decides when you get the values."
+        >
+          <F k="direction_image" />
+        </Stage>
+      </Show>
+      <Stage
+        num={r().image_urls?.direction_image ? "07" : "06"}
+        title="Write the netlist"
+        time={t("Netlist Generation")}
+        text="One line per part between its two nodes. The numbered image is what the vision model reads the values from."
+        extra={
+          <Show when={r().netlist_no_direction && r().netlist_no_direction !== r().netlist_valueless}>
+            <details class="mini">
+              <summary>Netlist before directions</summary>
+              <pre class="pre small-pre">{r().netlist_no_direction}</pre>
+            </details>
+          </Show>
+        }
+      >
+        <F k="enum_img" />
+        <pre class="pre netlist-pre">{r().netlist_valueless}</pre>
+      </Stage>
     </div>
   );
 }
@@ -343,12 +492,6 @@ function NetlistTab(props) {
           <CodeBlock title="Vision model output" text={JSON.stringify(props.final.vlm_output, null, 2)} />
         </Show>
       </details>
-      <Show when={props.result.netlist_no_direction && props.result.netlist_no_direction !== props.result.netlist_valueless}>
-        <details class="card">
-          <summary>Debug: netlist without source directions</summary>
-          <CodeBlock title="Without directions" text={props.result.netlist_no_direction} />
-        </details>
-      </Show>
     </>
   );
 }

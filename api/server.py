@@ -230,6 +230,8 @@ def worker():
             if job.stage:
                 job.stages_done[job.stage] = round(time.time() - job.stage_started, 2)
             summary["label"] = job.label
+            if hasattr(pipeline, "image_info"):
+                summary["image"] = pipeline.image_info(job.image_bytes, img.shape)
             cache.save(job.hash, summary, images, state)
             fill_example(job.hash)
             job.status = "done"
@@ -344,7 +346,7 @@ def enqueue(h, data, label):
 
 
 # Photos are 10 to 20 times smaller as WebP. Line drawings and masks are already small as PNG.
-WEBP_IMAGES = {"annotated_image", "enum_img", "original_image", "yolo_raw_image"}
+WEBP_IMAGES = {"annotated_image", "crop_image", "enum_img", "original_image", "yolo_raw_image"}
 # The classes that enumerate_components doesn't number (CircuitAnalyzer.non_components).
 UNNUMBERED = {"text", "junction", "crossover", "vss", "explanatory", "circuit"}
 

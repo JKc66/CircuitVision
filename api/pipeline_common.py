@@ -2,7 +2,7 @@
 import re
 
 # Bump when pipeline output changes, so old cached results are not reused.
-PIPELINE_VERSION = "4"
+PIPELINE_VERSION = "6"
 
 STAGES = [
     ("detect", "Finding components"),

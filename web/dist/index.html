@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#121212" />
+    <script>
+      // Sets the theme before the first paint: the saved choice, else the system's.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem("cv-theme"); } catch (e) {}
+        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.dataset.theme = t;
+        document.querySelector('meta[name="theme-color"]').content = t === "light" ? "#f5f6f4" : "#121212";
+      })();
+    </script>
     <meta name="description" content="CircuitVision turns a photo of a circuit diagram into a SPICE netlist, simulates it with ngspice, and opens it interactively in CircuitJS1." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="CircuitVision" />
@@ -20,8 +30,8 @@
     <meta name="twitter:image" content="https://circuitvision.jawadk.me/og.png?v=2" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>CircuitVision</title>
-    <script type="module" crossorigin src="/assets/index-eGgaA8Yg.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Y-kaeyRy.css">
+    <script type="module" crossorigin src="/assets/index-BCbmTtCw.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-ChgCETv-.css">
   </head>
   <body>
     <div id="root"></div>
