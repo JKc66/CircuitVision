@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b><a href="https://circuitvision.jawadk.me">▶ Try the live demo</a></b> &nbsp;·&nbsp; <b><a href="https://jawadk.me/work/circuitvision/">Read the case study</a></b> &nbsp;·&nbsp; <a href="https://jawadk.me/CircuitVision/">Project page</a>
+  <b><a href="https://circuitvision.jawadk.me"><img src="static/icons/play.svg" width="16" height="16" alt="" align="top"> Try the live demo</a></b> &nbsp;·&nbsp; <b><a href="https://jawadk.me/work/circuitvision/">Read the case study</a></b> &nbsp;·&nbsp; <a href="https://jawadk.me/CircuitVision/">Project page</a>
 </p>
 
 <p align="center">
