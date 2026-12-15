@@ -99,13 +99,13 @@ The project was rebuilt this month. The details and how each fix was tested are 
 
 ## How it works
 
-Four phases, each narrowing the problem for the next. The figures are real output from the *Hand-drawn DC circuit* example (the crossing in phase 2 is from the *Crossing wires* example). A longer write-up with more images is in the **[case study](https://jawadk.me/work/circuitvision/)**.
+Four phases, each narrowing the problem for the next. Each figure shows every step of its phase, numbered. The figures are real output from the *Hand-drawn DC circuit* example (the crossing in phase 2 is from the *Crossing wires* example). A longer write-up with more images is in the **[case study](https://jawadk.me/work/circuitvision/)**.
 
 ### 1. Find the parts
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase1-light.webp">
-  <img width="100%" src="static/Figures/phase1-dark.webp" alt="Phase 1: the photo, YOLOv11 boxes on every part and label, and the crop window around the circuit">
+  <img width="100%" src="static/Figures/phase1-dark.webp" alt="Phase 1 in four steps: the photo, YOLOv11 boxes on every part and label, the crop window around the circuit, and the cropped image with its boxes">
 </picture>
 
 A **YOLOv11** model fine-tuned on electrical-circuit datasets boxes every component, value label, junction and crossing, reaching **mAP-50 of 0.9313**. Non-maximum suppression by confidence removes duplicate boxes. The image is then cropped to the main group of parts, widened so nearby value labels stay in, and every box is moved into the cropped image.
@@ -114,7 +114,7 @@ A **YOLOv11** model fine-tuned on electrical-circuit datasets boxes every compon
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase2-light.webp">
-  <img width="100%" src="static/Figures/phase2-dark.webp" alt="Phase 2: the SAM 2 wire mask, the nodes in colour, a crossing split into two nodes, and a source's + sign found by image processing">
+  <img width="100%" src="static/Figures/phase2-dark.webp" alt="Phase 2 in five steps: the SAM 2 wire mask, the parts cut out, a crossing split into two nodes, the nodes in colour, and a source's + sign found by image processing">
 </picture>
 
 A fine-tuned **SAM 2** paints the wires; it reaches **98.7% pixel accuracy** after training on only 267 CGHD masks. The parts are cut out of the mask, each piece of wire left is a node, and a part joins the nodes that touch its box. A wire has to end near a part's box to join it.
@@ -156,7 +156,7 @@ When the pixels aren't sure, and always for batteries and diodes, the direction 
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase3-light.webp">
-  <img width="100%" src="static/Figures/phase3-dark.webp" alt="Phase 3: the numbered image, the netlist without values, the vision model's answer, and the final SPICE netlist">
+  <img width="100%" src="static/Figures/phase3-dark.webp" alt="Phase 3 in four steps: the numbered image, the netlist without values, the vision model's answer, and the final SPICE netlist">
 </picture>
 
 1. A *valueless* netlist is written from the parts and how they connect, with the sources already in the order read above.
@@ -166,7 +166,7 @@ When the pixels aren't sure, and always for batteries and diodes, the direction 
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase4-light.webp">
-  <img width="100%" src="static/Figures/phase4-dark.webp" alt="Phase 4: the netlist, the node voltages and currents from ngspice, and the same circuit running in CircuitJS1">
+  <img width="100%" src="static/Figures/phase4-dark.webp" alt="Phase 4 in three steps: the netlist, the node voltages and currents from ngspice, and the same circuit running in CircuitJS1">
 </picture>
 
 **ngspice** (through PySpice) solves the DC operating point, or AC phasors at one frequency. You can also download a standard `.cir` file, or open the circuit in an embedded **Falstad CircuitJS1**, with live scopes, sliders, schematic editing and KiCad/SPICE export.
