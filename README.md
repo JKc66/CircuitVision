@@ -20,8 +20,8 @@
     <a href="https://circuitvision.jawadk.me" target="_blank">
         <img src="https://img.shields.io/badge/Live%20Demo-circuitvision.jawadk.me-00ff7f?style=plastic" alt="Live Demo" />
     </a>
-    <a href="https://github.com/JKc66/CircuitVision" target="_blank">
-        <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=plastic&logo=github&logoColor=white" alt="View on GitHub" />
+    <a href="https://jawadk.me/CircuitVision/" target="_blank">
+        <img src="https://img.shields.io/badge/Project%20page-jawadk.me%2FCircuitVision-1b1f1c?style=plastic" alt="Project page" />
     </a>
     <a href="https://jawadk.me/work/circuitvision/" target="_blank">
         <img src="https://img.shields.io/badge/Case%20study-jawadk.me-1b1f1c?style=plastic" alt="Case study" />
@@ -61,20 +61,11 @@
 
 ## Contents
 
-- [Overview](#overview)
-- [What's new in December 2026](#whats-new-in-december-2026)
-- [How it works](#how-it-works) · [Case study](https://jawadk.me/work/circuitvision/)
-- [The demo](#the-demo)
-- [Run it](#run-it)
-- [Configuration and limits](#configuration-and-limits)
-- [Current limitations](docs/LIMITATIONS.md)
-- [Fixes](docs/FIXES.md)
-- [API](#api)
-- [Project layout](#project-layout)
-- [Example circuits](#example-circuits)
-- [Training code](#training-code)
-- [Acknowledgements](#acknowledgements)
-- [Citation](#citation)
+- [Overview](#overview) · [What's new](#whats-new-in-december-2026)
+- [How it works](#how-it-works): [find the parts](#1-find-the-parts), [trace the wires](#2-trace-the-wires), [write the netlist](#3-write-the-netlist), [simulate](#4-simulate)
+- [The demo](#the-demo) · [Run it](#run-it) · [Example circuits](#example-circuits)
+- [Training code](#training-code) · [Team](#team) · [Citation](#citation)
+- Docs: [limitations](docs/LIMITATIONS.md), [fixes and how they were tested](docs/FIXES.md), [running and developing](docs/DEVELOPMENT.md), [changelog](CHANGELOG.md)
 
 ## Overview
 
@@ -93,8 +84,7 @@ The project was rebuilt this month. The details and how each fix was tested are 
 - **CircuitJS1 and `.cir`.** The circuit opens in an interactive Falstad CircuitJS1 viewer, and you can download a standard SPICE file.
 - **Better value reading.** Gemini 3.8 Flash through OpenRouter (or a Groq model) read 94% of values right on photos by 17 different writers. The examples use checked values and never call the model.
 - **Smaller fixes.** A wire no longer attaches to a part it doesn't touch, `1M` is written as `1Meg` (SPICE reads `M` as milli), and the phasor plot uses each phasor's real angle.
-- **On phones.** An *Open camera* button, a layout that fits without sideways scrolling, and finger-sized buttons.
-- **Light mode**, set by the system or the button in the header.
+- **Phones and light mode.** An *Open camera* button, a layout that fits phones, and a light theme.
 - **Nine examples**, including hand-drawn ones, a flipped source, a sideways source, a Wheatstone bridge and crossing wires.
 
 ## How it works
@@ -180,121 +170,33 @@ When the pixels aren't sure, and always for diodes, the direction comes from the
 
 **ngspice** (through PySpice) solves the DC operating point, or AC phasors at one frequency. You can also download a standard `.cir` file, or open the circuit in an embedded **Falstad CircuitJS1**, with live scopes, sliders, schematic editing and KiCad/SPICE export.
 
-**Pipeline order.** The server runs these stages, which the wait screen shows one by one: finding components (YOLO), tracing the wires (crop, then SAM 2), checking terminals, an optional Gemini direction hint (only with `GEMINI_API_KEY`), labelling parts, connecting nodes (keeping crossing wires apart), and writing the netlist (including the pixel direction reading). Values are read later, when you ask for them. The *Pipeline* tab of every result shows each stage's images and timings. The figures above are drawn by `tools/figures/make_phase_figures.py`.
 
 ## The demo
 
-The web demo at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)** is a FastAPI server (`api/`) with a Solid.js page (`web/`).
+Try it at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)**: upload a JPG, PNG or WebP up to 8 MB, take a photo with *Open camera*, or open one of the nine examples. While it works, a wait screen shows each stage, your place in the queue and a short quiz. The result has five tabs:
 
-- **Upload or pick an example.** Drop, paste or choose a JPG, PNG or WebP image up to 8 MB. EXIF rotation is applied first, as phones often store photos sideways.
-- **Watch it work.** A wait screen shows each pipeline stage with its timing, a progress bar, your place in the queue with an ETA, and a short quiz while SAM 2 traces the wires (about 16 s on a 4-core ARM CPU).
-- **Upload from a phone.** *Open camera* takes the photo in the page.
-- **Look inside.** The results have five tabs: *Overview* (the photo and the detections, confidence and time per step), *Pipeline* (one card per stage with its images and facts: image details and EXIF, YOLO boxes, the crop window, the SAM 2 mask, the node masks, each crossing, how each source's direction was read, and the numbered image), *Netlist* (valueless netlist, then **Get component values** for the final netlist, plus `.cir` download), *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it) and *CircuitJS1* (opens the digitized circuit in an interactive Falstad CircuitJS1 viewer where you can tweak values, add/remove parts, attach scopes, and export to KiCad or SPICE).
-- **Share.** Every result has a link; results are cached on disk by image hash, so a repeat or an example opens instantly.
-- **Light or dark.** The page follows the system theme; the button in the header switches it and remembers the choice.
+| Tab | What it shows |
+|---|---|
+| *Overview* | The photo, YOLO's boxes, and the confidence and time of each step |
+| *Pipeline* | Every stage for your image: EXIF, boxes, crop, wire mask, nodes, each crossing and each source's direction |
+| *Netlist* | The netlist without values, then **Get component values** for the final one, and a `.cir` download |
+| *Simulation* | DC or AC, chosen for you; the netlist can be edited first |
+| *CircuitJS1* | The circuit in Falstad CircuitJS1, to change values, add parts, attach scopes or export |
 
-`src/` is the pipeline from the original Streamlit app, with later fixes. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as the original app.
+Every result has a share link, and a repeat or an example opens instantly from the cache.
 
 ## Run it
 
-You need the model weights and an OpenRouter API key.
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), ngspice (`apt install ngspice libngspice0`), the model weights and an OpenRouter API key.
 
 ```bash
 python download_models.py          # fills models/YOLO and models/SAM2 (~1.7 GB)
 echo "OPENROUTER_API_KEY=..." > .env
-```
-
-### Run directly on the VM
-
-Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and ngspice (`apt install ngspice libngspice0`). No container, image build or build cache.
-
-```bash
 uv sync --frozen
 .venv/bin/uvicorn api.server:app --host 127.0.0.1 --port 8502
 ```
 
-The server reads `.env`, listens on `127.0.0.1:8502`, and caches results in `./cache`. The first start loads the models (about 20 s) and then analyses the example circuits once, so they open instantly. To keep it running with auto-restarts and logs, use the included PM2 file:
-
-```bash
-pm2 start ecosystem.config.js && pm2 save
-pm2 logs circuitvision
-```
-
-It sets the port, CPU threads and ngspice path. Secrets stay in `.env`.
-
-`requirements.txt` is generated from `uv.lock` for pip users (`uv export --frozen --no-hashes --no-dev --no-emit-project`).
-
-### Working on the page
-
-`web/dist` is committed, so running the server needs no Node. To change the page:
-
-```bash
-CV_MOCK=1 uv run uvicorn api.server:app --port 8710   # canned results, no models needed
-cd web && npm ci && npm run dev                        # Vite dev server, proxies /api to 8710
-npm run build                                          # writes web/dist
-```
-
-## Configuration and limits
-
-The demo runs one analysis at a time from a queue. Everything below is set by environment variables (defaults shown):
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `OPENROUTER_API_KEY` | *(required)* | Value reading (the "Get component values" step) |
-| `CV_VALUE_MODEL` | `google/gemini-3.8-flash` | Model that reads the values. An OpenRouter id, or `groq:<id>` for Groq |
-| `GROQ_API_KEY` | *(optional)* | Only for a `groq:` model |
-| `GEMINI_API_KEY` | *(optional)* | An extra Gemini direction hint before node analysis; skipped when unset. Directions are read from the pixels either way |
-| `CV_TORCH_THREADS` | `4` in `ecosystem.config.js` | CPU threads for torch; set to your core count |
-| `CV_IP_HEADER` | `cf-connecting-ip,x-forwarded-for` | Headers holding the visitor's IP, first match wins |
-| `CV_MAX_UPLOAD_MB` | `8` | Upload size limit |
-| `CV_QUEUE_MAX` | `6` | Analyses waiting in the queue before new ones are turned away |
-| `CV_IP_ANALYZE_PER_HOUR` | `8` | New analyses per visitor per hour |
-| `CV_GLOBAL_ANALYZE_PER_HOUR` | `60` | New analyses on the whole demo per hour |
-| `CV_IP_NETLIST_PER_HOUR` | `8` | Value-reading (LLM) calls per visitor per hour |
-| `CV_GLOBAL_LLM_PER_DAY` | `150` | Value-reading calls on the whole demo per day |
-| `CV_IP_SIM_PER_HOUR` | `60` | Simulations per visitor per hour |
-| `CV_WARM_EXAMPLES` | `1` | Analyse uncached examples at start-up |
-| `CV_MOCK` | unset | `1` serves canned results without models |
-
-Cached results and examples don't count against the limits.
-
-**Simulation safety.** The simulator accepts only plain two-terminal element lines (`R`, `C`, `L`, `V`, `I`), at most 80 lines. Dot commands such as `.control`, `.include` or `.exec`, continuation lines and anything else are refused before ngspice sees them, because an ngspice `.control` block can run shell commands.
-
-**Behind a proxy.** Keep the server on 127.0.0.1 behind a reverse proxy. The visitor IP comes from `CV_IP_HEADER`, so the proxy must set it. Cloudflare sets `CF-Connecting-IP`; with only Caddy or nginx in front, use `CV_IP_HEADER=x-forwarded-for`.
-
-## API
-
-| Method and path | What it does |
-|---|---|
-| `GET /api/health` | Model status (`loading`, `ready`, `error`) and queue length |
-| `GET /api/examples` | Example gallery with credits and whether each is cached |
-| `POST /api/analyze` | Form field `file` (image) or `example_id`. Returns `{cached, result}` or `{cached:false, job}` |
-| `GET /api/jobs/{id}` | Job status: queue position and ETA, current stage, per-stage times, result when done |
-| `GET /api/results/{hash}` | A cached result: netlists, components, timings, image URLs, and what was read at each crossing (`crossings`) and source (`directions`) |
-| `GET /api/results/{hash}/img/{name}.png` | Pipeline images (annotated detections, SAM 2 mask, node map…) |
-| `POST /api/results/{hash}/final` | Reads component values with the vision model and returns the final netlist (cached) |
-| `POST /api/results/{hash}/simulate` | JSON `{netlist, frequency, edited}`. DC operating point or AC analysis |
-
-## Project layout
-
-```
-api/            FastAPI server, queue, cache, limits, Streamlit stand-in
-  server.py       routes, rate limits, job queue, disk cache
-  pipeline.py     runs src/ in the original app's step order
-  st_shim.py      fake `streamlit` module that captures st.* output
-web/            Solid.js + Vite page (including `circuitjs.js` for CircuitJS1 XML & `.cir` export; `web/dist` is the built page)
-src/            the CircuitVision pipeline (detection, SAM 2, nodes, netlist, SPICE)
-  source_direction.py  reads the + sign, arrow or sine wave inside each source, and a battery's long plate
-  direction_debug.py   pictures and votes of that reading, for the Pipeline tab
-  crossing_debug.py    pictures of each crossing YOLO found, for the Pipeline tab
-examples/       example gallery (examples.json + images)
-tools/          generate_examples.py (Circuits 1 PNGs), prepare_examples.py (Wikimedia Commons candidates), figures/ (README phase figures)
-models/         configs/ is tracked; weights come from download_models.py
-static/         images and figures for the README (Figures/ is drawn by tools/figures)
-docs/           current limitations, and fixes with how they were tested
-index.html      the project page at jawadk.me/CircuitVision/ (assets in site/)
-ecosystem.config.js  PM2 process file
-```
+Configuration, rate limits, the API, PM2, working on the page and the code layout are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Example circuits
 
@@ -321,9 +223,13 @@ Every example has checked values in `examples/values.json`, so opening one never
 * **YOLOv11 training**: end-to-end training and inference pipeline for circuit components.
   [![Open in Kaggle](https://img.shields.io/badge/Open%20in%20Kaggle-20BEFF?logo=kaggle&logoColor=fff)](https://www.kaggle.com/code/mah01sam/yolov11-training-and-project-pipeline)
 
-## Acknowledgements
+## Team
 
-We extend our deepest gratitude to our supervisor, Prof. Adel Abdennour, for his exceptional guidance, support, and invaluable insights throughout this Senior Design Project.
+A Senior Design Project in the Electrical Engineering Department at the Islamic University of Madinah, Aug 2024 – May 2025. It won 1st place at the university's AI Hackathon in Nov 2024, and was rebuilt in December 2026.
+
+- **[Mahmoud Sameh](https://github.com/mah-sam)**: the models, YOLOv11 and SAM 2. [LinkedIn](https://www.linkedin.com/in/mah-sam) · [website](https://mahmoud-sameh.me)
+- **[Jawad Khan](https://github.com/JKc66)**: the pipeline and the web app. [LinkedIn](https://www.linkedin.com/in/jawadk-c66) · [website](https://jawadk.me)
+- **[Prof. Adel Abdennour](https://iu.edu.sa/f-m400681-0)**, Electrical Engineering, Islamic University of Madinah: our supervisor. We thank him for his guidance and support throughout this Senior Design Project.
 
 ## Citation
 
