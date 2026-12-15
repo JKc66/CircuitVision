@@ -199,3 +199,60 @@ def read_direction(gray, arrow=False):
     if max(top, bottom) < MIN_VOTES or max(top, bottom) < 2.5 * min(top, bottom):
         return None
     return "top" if top > bottom else "bottom"
+
+
+# --- Batteries -----------------------------------------------------------------------
+# A battery is two or more plates across the wire, long and short in turn. The long plate
+# is +, so with the symbol upright the + side is the end whose plate is longer.
+
+BATTERY_MIN_VOTES = 7  # of 12
+
+
+def _plates(mask, kernel):
+    """
+    The plates: flat strokes across the middle of the symbol, top to bottom, as
+    (x, y, w, h) boxes. A flat stroke that runs edge to edge is a line of the paper.
+    """
+    H, W = mask.shape
+    flat = cv2.morphologyEx(mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (kernel, 1)))
+    flat = cv2.dilate(flat, np.ones((3, 3), np.uint8))  # joins a plate drawn in two strokes
+    n, _, stats, _ = cv2.connectedComponentsWithStats(flat)
+    plates = []
+    for x, y, w, h, _ in stats[1:n]:
+        crosses_wire = x < 0.58 * W and x + w > 0.42 * W  # hand-drawn short plates are often off-centre
+        if crosses_wire and 0.15 * W <= w < 0.96 * W and h <= 0.3 * H:
+            plates.append((int(x), int(y), int(w), int(h)))
+    return sorted(plates, key=lambda p: p[1] + p[3] / 2)
+
+
+def _plate_side(plates):
+    """'top' or 'bottom': the end with the longer plate, or None when they are about the same."""
+    if len(plates) < 2:
+        return None
+    top, bottom = plates[0][2], plates[-1][2]
+    if max(top, bottom) < 1.3 * min(top, bottom):
+        return None
+    return "top" if top > bottom else "bottom"
+
+
+def battery_cleanings(gray):
+    """Every way of cleaning a battery crop: the pen strokes and the plates found in them."""
+    gray = cv2.resize(gray, (SIZE, SIZE), interpolation=cv2.INTER_AREA if gray.shape[0] > SIZE else cv2.INTER_CUBIC)
+    for window in (15, 25, 35):
+        for level in (0.7, 1.0):
+            mask = _ink(gray, window, level)
+            for kernel in (SIZE // 14, SIZE // 9):
+                yield mask, _plates(mask, kernel)
+
+
+def battery_votes(gray):
+    return Counter(_plate_side(plates) for _, plates in battery_cleanings(gray))
+
+
+def read_battery(gray):
+    """'top' or 'bottom': the side of an upright battery symbol with the long (+) plate. None if unclear."""
+    votes = battery_votes(gray)
+    top, bottom = votes["top"], votes["bottom"]
+    if max(top, bottom) < BATTERY_MIN_VOTES or max(top, bottom) < 2.5 * min(top, bottom):
+        return None
+    return "top" if top > bottom else "bottom"

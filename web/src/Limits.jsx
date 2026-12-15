@@ -8,6 +8,7 @@ const GROUPS = [
     items: [
       ["Resistors, capacitors, inductors"],
       ["DC and AC sources", "voltage, current, batteries"],
+      ["IEEE/ANSI and IEC symbols", "zigzag or box resistors"],
       ["DC operating point"],
       ["AC phasors at one frequency", "j50, -j40, 10:30"],
     ],
@@ -16,7 +17,7 @@ const GROUPS = [
     kind: "check",
     title: "Double-check",
     items: [
-      ["Source directions", "faint + signs"],
+      ["Source directions", "faint + signs, IEC sources"],
       ["Wires that cross without a dot"],
       ["Parts drawn very close together"],
       ["AC and DC sources together", "DC counts as 0 V in AC"],

@@ -11,7 +11,18 @@ from collections import Counter
 import cv2
 import numpy as np
 
-from .source_direction import MIN_VOTES, SIZE, _arrow_parts, _ink, _sign_parts, _wave, cleanings
+from .source_direction import (
+    BATTERY_MIN_VOTES,
+    MIN_VOTES,
+    SIZE,
+    _arrow_parts,
+    _ink,
+    _plate_side,
+    _sign_parts,
+    _wave,
+    battery_cleanings,
+    cleanings,
+)
 
 PANEL = (12, 12, 12)
 GREEN = (0, 255, 127)
@@ -139,3 +150,57 @@ def source_panels(image_rgb, gray_symbol, box, first, second, cls, nodes):
     }
     pictures = dict(zip(PANELS, (_in_drawing(image_rgb, box, first, second), upright_panel, strokes, marks_panel)))
     return pictures, data
+
+
+def battery_panels(image_rgb, gray_symbol, box, first, second, cls, nodes):
+    """
+    The pictures and the votes for one battery: the plates found in each clean-up, and
+    which end has the longer one. Same shape of data as source_panels.
+    """
+    found = list(battery_cleanings(gray_symbol))
+    votes = Counter(_plate_side(plates) for _, plates in found)
+    side = _winner_of(votes, BATTERY_MIN_VOTES)
+
+    up = cv2.resize(gray_symbol, (SIZE, SIZE), interpolation=cv2.INTER_AREA if gray_symbol.shape[0] > SIZE else cv2.INTER_CUBIC)
+    upright_panel = cv2.cvtColor(up, cv2.COLOR_GRAY2RGB)
+    cv2.line(upright_panel, (SIZE // 2 - 12, 3), (SIZE // 2 + 12, 3), CYAN, 4)
+    cv2.line(upright_panel, (SIZE // 2 - 12, SIZE - 4), (SIZE // 2 + 12, SIZE - 4), ORANGE, 4)
+
+    strokes = np.full((SIZE, SIZE, 3), PANEL, np.uint8)
+    plates_panel = np.full((SIZE, SIZE, 3), PANEL, np.uint8)
+    # show a clean-up that agrees with the vote, or the first one
+    mask, plates = next(((m, p) for m, p in found if side and _plate_side(p) == side), found[0])
+    _paint(strokes, mask, (170, 170, 170))
+    _paint(plates_panel, mask, (90, 90, 90))
+    if len(plates) >= 2:
+        ends = (plates[0], plates[-1])
+        longer = max(ends, key=lambda p: p[2])
+        for x, y, w, h in ends:
+            color = GREEN if (x, y, w, h) == longer and side else ORANGE
+            cv2.rectangle(plates_panel, (x, y), (x + w, y + h), color, 2)
+
+    def node(s):
+        return None if s is None else nodes[0] if s == "top" else nodes[1]
+
+    data = {
+        "class": cls,
+        "battery": True,
+        "nodes": {"top": nodes[0], "bottom": nodes[1]},
+        "circle": True,
+        "cleanings": len(found),
+        "needed": BATTERY_MIN_VOTES,
+        "votes": {"plate": {"top": votes["top"], "bottom": votes["bottom"]}},
+        "sine": False,
+        "plus_node": node(side),
+        "arrow_node": None,
+        "shown": "plates",
+    }
+    pictures = dict(zip(PANELS, (_in_drawing(image_rgb, box, first, second), upright_panel, strokes, plates_panel)))
+    return pictures, data
+
+
+def _winner_of(votes, needed):
+    top, bottom = votes["top"], votes["bottom"]
+    if max(top, bottom) < needed or max(top, bottom) < 2.5 * min(top, bottom):
+        return None
+    return "top" if top > bottom else "bottom"

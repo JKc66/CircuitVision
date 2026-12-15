@@ -44,7 +44,17 @@ Plain image processing reads it, with no model and no API call. It takes about 4
 
 The sources are 117 from CGHD and 10 from our own circuits. The rules were adjusted on the same drawings, so new ones may do a little worse. Sources with their signs written outside the circle aren't covered.
 
-When it isn't sure, and for batteries and diodes, the direction comes from Gemini's answer in the value request: 25 of 27 right in our test. If neither can read it, the result names the source and takes its first node as +.
+**Batteries (15 December 2026).** A battery has no circle; its + is the longer end plate. Batteries used to take their direction from the vision model only. Now `read_battery` turns the symbol upright the same way, finds the flat strokes across the wire in 12 clean-ups (3 thresholds, 2 ink levels, 2 stroke lengths), and the end with the clearly longer plate wins: at least 7 votes and 2.5 times the other end.
+
+| Hand-drawn batteries | Right | Not sure | Wrong |
+|---|---|---|---|
+| 49 from CGHD, each read both ways up (98 readings) | 70 | 28 | 0 |
+
+The truth is CGHD's rotation label, checked by eye against the drafter's + mark. All 49 happen to face the same way in the drawings, which is why each was also read upside down. A plate drawn well off the wire, a strongly tilted one and paper folds give "not sure". YOLO sometimes calls a one-cell battery a plain capacitor, and then it is never read as a battery.
+
+![A battery in the Pipeline tab: the long plate boxed in green, the short one in orange, and the plate vote](images/pipeline-battery-dark.webp)
+
+When it isn't sure, and for diodes, the direction comes from Gemini's answer in the value request: 25 of 27 right in our test. If neither can read it, the result names the source and takes its first node as +.
 
 **Sine waves.** A sine wave is one long, bent stroke, while + and − are two separate marks. A sine wave has no direction, so a lone AC source needs none and gets no message. With more than one source the direction changes the answer, so the result says which source to check. The 50 sine waves and the 172 other sources are from CGHD, and the limits were set on part of them. The 9 that were missed still get the warning.
 

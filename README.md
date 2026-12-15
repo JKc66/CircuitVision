@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b><a href="https://circuitvision.jawadk.me">▶ Try the live demo</a></b> &nbsp;·&nbsp; <b><a href="https://jawadk.me/work/circuitvision/">Read the case study</a></b>
+  <b><a href="https://circuitvision.jawadk.me">▶ Try the live demo</a></b> &nbsp;·&nbsp; <b><a href="https://jawadk.me/work/circuitvision/">Read the case study</a></b> &nbsp;·&nbsp; <a href="https://jawadk.me/CircuitVision/">Project page</a>
 </p>
 
 <p align="center">
@@ -78,7 +78,7 @@
 
 ## Overview
 
-CircuitVision turns images of **electrical circuits** (hand-drawn, photographed or from schematics) into SPICE netlists, gives you the circuit's operating point, and lets you edit and simulate the circuit interactively in **CircuitJS1**. It chains **fine-tuned and custom-adapted models** with plain image processing: **YOLOv11** finds the components, an **adapted SAM 2 (Segment Anything Model 2)** traces the wires, custom node analysis connects them, **OpenCV** reads which way each source points, and a **Gemini** vision model reads the component values.
+CircuitVision turns images of **electrical circuits** (hand-drawn, photographed or from schematics) into SPICE netlists, gives you the circuit's operating point, and lets you edit and simulate the circuit interactively in **CircuitJS1**. It reads IEEE/ANSI and IEC symbols alike. It chains **fine-tuned and custom-adapted models** with plain image processing: **YOLOv11** finds the components, an **adapted SAM 2 (Segment Anything Model 2)** traces the wires, custom node analysis connects them, **OpenCV** reads which way each source points, and a **Gemini** vision model reads the component values.
 
 The goal is to automate the tedious manual transcription of circuits, so engineers, students and hobbyists can digitise, understand and simulate them quickly.
 
@@ -88,7 +88,7 @@ The project was rebuilt this month. The details and how each fix was tested are 
 
 - **A new web app.** The Streamlit app is gone. A FastAPI server with a job queue, a disk cache, share links and rate limits now runs the pipeline, and the page is written in SolidJS 2.0. It runs directly on the VM under PM2, with no Docker.
 - **Crossing wires.** Two wires drawn across each other without a dot used to become one node. Now they are kept apart where YOLO finds the crossing: 7 of 7 test photos were wrong before and are right now. YOLO still misses some crossings. [How it works](#crossing-wires).
-- **Source direction from the pixels.** The + sign or arrow inside each source is read with image processing (226 of 254 readings right, none wrong). The vision model is only the fallback. Sine-wave AC sources are recognised too. [How it works](#source-direction).
+- **Source direction from the pixels.** The + sign or arrow inside each source is read with image processing (226 of 254 readings right, none wrong), and so is a battery's longer plate (70 of 98, none wrong). The vision model is only the fallback. Sine-wave AC sources are recognised too. [How it works](#source-direction).
 - **See every step.** The *Pipeline* tab shows each stage for your own image: the EXIF data, YOLO boxes, the crop window, the SAM 2 mask, the node masks, every crossing and every source with its votes, and the netlist.
 - **CircuitJS1 and `.cir`.** The circuit opens in an interactive Falstad CircuitJS1 viewer, and you can download a standard SPICE file.
 - **Better value reading.** Gemini 3.8 Flash through OpenRouter (or a Groq model) read 94% of values right on photos by 17 different writers. The examples use checked values and never call the model.
@@ -108,7 +108,7 @@ Four phases, each narrowing the problem for the next. Each figure shows every st
   <img width="100%" src="static/Figures/phase1-dark.webp" alt="Phase 1 in four steps: the photo, YOLOv11 boxes on every part and label, the crop window around the circuit, and the cropped image with its boxes">
 </picture>
 
-A **YOLOv11** model fine-tuned on electrical-circuit datasets boxes every component, value label, junction and crossing, reaching **mAP-50 of 0.9313**. Non-maximum suppression by confidence removes duplicate boxes. The image is then cropped to the main group of parts, widened so nearby value labels stay in, and every box is moved into the cropped image.
+A **YOLOv11** model fine-tuned on electrical-circuit datasets boxes every component, value label, junction and crossing, reaching **mAP-50 of 0.9313**. It reads both symbol standards: its training data, [CGHD](https://github.com/DFKI/cghd), has IEEE/ANSI and IEC/DIN symbols, so a zigzag and a box resistor are both a resistor ([limitations](docs/LIMITATIONS.md#3-symbol-standards)). Non-maximum suppression by confidence removes duplicate boxes. The image is then cropped to the main group of parts, widened so nearby value labels stay in, and every box is moved into the cropped image.
 
 ### 2. Trace the wires
 
@@ -145,7 +145,16 @@ Image processing comes first and the vision model second. Flipping a source flip
 3. **+** is where two strokes cross, **−** is one separate straight stroke on the other side, and an **arrow** is wider at its head. A sine wave is one long bent stroke, and has no + side.
 4. 24 clean-ups of the crop each vote. With no clear winner the answer is "not sure".
 
-When the pixels aren't sure, and always for batteries and diodes, the direction comes from the vision model's answer in the value request. If neither can read it, the result names the source and takes its first node as +. On 127 hand-drawn sources (254 readings) the pixel reader got 226 right, 28 not sure and none wrong; see [FIXES.md](docs/FIXES.md#source-direction). Every analysis shows how each source was read in the *Pipeline* tab: the symbol in the drawing, turned upright, its strokes and circle, the marks found, and how the 24 clean-ups voted. Both readings are kept, as a voltage source and as a current source, because only the value step says which the part is. After the values are read, each card says whether the pixels or the vision model set the direction:
+**Batteries** have no circle: their + is the longer end plate. The battery is turned upright the same way, the flat strokes across its wire are found in 12 clean-ups, and the end with the clearly longer plate wins the vote. On 49 hand-drawn CGHD batteries, each read both ways up (98 readings), 70 were right, 28 not sure and none wrong.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/pipeline-battery-light.webp">
+  <img width="100%" src="docs/images/pipeline-battery-dark.webp" alt="Pipeline tab, a battery: the symbol in the drawing, turned upright, its strokes, the long plate boxed in green and the short one in orange, and a 12 to 0 vote for + on the top wire">
+</picture>
+
+The pixel reader looks for signs and arrows inside the circle, so an IEC source with its + written beside the symbol is left to the vision model.
+
+When the pixels aren't sure, and always for diodes, the direction comes from the vision model's answer in the value request. If neither can read it, the result names the source and takes its first node as +. On 127 hand-drawn sources (254 readings) the pixel reader got 226 right, 28 not sure and none wrong; see [FIXES.md](docs/FIXES.md#source-direction). Every analysis shows how each source was read in the *Pipeline* tab: the symbol in the drawing, turned upright, its strokes and circle, the marks found (for a battery, its end plates), and how the clean-ups voted. Both readings are kept, as a voltage source and as a current source, because only the value step says which the part is. After the values are read, each card says whether the pixels or the vision model set the direction:
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/pipeline-sources-light.webp">
@@ -275,7 +284,7 @@ api/            FastAPI server, queue, cache, limits, Streamlit stand-in
   st_shim.py      fake `streamlit` module that captures st.* output
 web/            Solid.js + Vite page (including `circuitjs.js` for CircuitJS1 XML & `.cir` export; `web/dist` is the built page)
 src/            the CircuitVision pipeline (detection, SAM 2, nodes, netlist, SPICE)
-  source_direction.py  reads the + sign, arrow or sine wave inside each source
+  source_direction.py  reads the + sign, arrow or sine wave inside each source, and a battery's long plate
   direction_debug.py   pictures and votes of that reading, for the Pipeline tab
   crossing_debug.py    pictures of each crossing YOLO found, for the Pipeline tab
 examples/       example gallery (examples.json + images)
@@ -283,6 +292,7 @@ tools/          generate_examples.py (Circuits 1 PNGs), prepare_examples.py (Wik
 models/         configs/ is tracked; weights come from download_models.py
 static/         images and figures for the README (Figures/ is drawn by tools/figures)
 docs/           current limitations, and fixes with how they were tested
+index.html      the project page at jawadk.me/CircuitVision/ (assets in site/)
 ecosystem.config.js  PM2 process file
 ```
 

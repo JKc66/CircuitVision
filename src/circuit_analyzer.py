@@ -10,8 +10,8 @@ from .utils import (
     non_max_suppression_by_area
 )
 
-from .source_direction import is_sine, read_direction, upright
-from .direction_debug import source_panels
+from .source_direction import is_sine, read_battery, read_direction, upright
+from .direction_debug import source_panels, battery_panels
 from .crossing_debug import crossing_panels
 
 # +++ SAM 2 Imports +++
@@ -1897,8 +1897,11 @@ class CircuitAnalyzer():
         for line in netlist:
             nodes, contacts = [line.get('node_1'), line.get('node_2')], line.get('contacts') or {}
             # UN and Q: YOLO has no current source class, and it can take a sideways source for a transistor
-            is_source = line.get('component_type') in ('V', 'E', 'I', 'G', 'UN', 'Q') and line.get('class') != 'voltage.battery'
+            is_source = line.get('component_type') in ('V', 'E', 'I', 'G', 'UN', 'Q')
             if not is_source or nodes[0] == nodes[1] or any(n not in contacts for n in nodes):
+                continue
+            if line.get('class') == 'voltage.battery':
+                self._read_battery(line, gray, image_rgb, scale, nodes, contacts, shown)
                 continue
             try:
                 box = [line[k] * scale for k in ('xmin', 'ymin', 'xmax', 'ymax')]
@@ -1927,6 +1930,27 @@ class CircuitAnalyzer():
                 print(f"Could not draw the direction of {line.get('persistent_uid')}: {e}")
             self.set_direction(line)
         return shown
+
+    def _read_battery(self, line, gray, image_rgb, scale, nodes, contacts, shown):
+        """A battery's + is its long plate. Sets plus_node from the pixels, and adds its card to `shown`."""
+        try:
+            box = [line[k] * scale for k in ('xmin', 'ymin', 'xmax', 'ymax')]
+            first, second = ([v * scale for v in contacts[n]] for n in nodes)
+            symbol = upright(gray, box, first, second)
+            side = read_battery(symbol)
+            line['plus_node'] = None if side is None else nodes[0] if side == 'top' else nodes[1]
+            line['arrow_node'] = None
+        except Exception as e:
+            print(f"Could not read the battery {line.get('persistent_uid')}: {e}")
+            return
+        try:
+            pictures, data = battery_panels(image_rgb, symbol, box, first, second, line.get('class'), nodes)
+            data.update(name=f"{line.get('component_type')}{line.get('component_num')}",
+                        uid=line.get('persistent_uid'), pictures=pictures)
+            shown.append(data)
+        except Exception as e:
+            print(f"Could not draw the battery {line.get('persistent_uid')}: {e}")
+        self.set_direction(line)
 
     def set_direction(self, line, side=None):
         """

@@ -390,10 +390,10 @@ function PipelineTab(props) {
           num={num("directions")}
           title="Source directions"
           wide
-          text="Each source is turned so its wires leave at the top and the bottom. A + is where two strokes cross, a − is one straight stroke, and an arrow is wider at its head. 24 clean-ups of the crop vote; without a clear winner the vision model decides, when you get the values."
+          text="Each source is turned so its wires leave at the top and the bottom. A + is where two strokes cross, a − is one straight stroke, and an arrow is wider at its head. A battery's + is its longer end plate. 24 clean-ups of a source (12 of a battery) vote; without a clear winner the vision model decides, when you get the values."
           extra={
             <p class="legend small">
-              <i class="sw cyan" />top wire, circle <i class="sw orange" />bottom wire, − stroke <i class="sw green" />+ crossing <i class="sw violet" />arrow
+              <i class="sw cyan" />top wire, circle <i class="sw orange" />bottom wire, − stroke <i class="sw green" />+ crossing, long plate <i class="sw violet" />arrow
             </p>
           }
         >
@@ -428,6 +428,12 @@ const SOURCE_PICS = [
   ["upright", "Turned upright"],
   ["strokes", "Strokes, circle"],
   ["marks", "Marks found"],
+];
+const BATTERY_PICS = [
+  ["drawing", "In the drawing"],
+  ["upright", "Turned upright"],
+  ["strokes", "Strokes"],
+  ["marks", "End plates"],
 ];
 const CROSS_PICS = [
   ["drawing", "In the drawing"],
@@ -496,13 +502,30 @@ function SourceCard(props) {
           <span class={`verdict ${BY[fin().by]?.[0]}`}>{BY[fin().by]?.[1]}</span>
         </Show>
       </header>
-      <Pics pics={SOURCE_PICS} images={d().images} result={props.result} name={d().name} />
+      <Pics pics={d().battery ? BATTERY_PICS : SOURCE_PICS} images={d().images} result={props.result} name={d().name} />
       <div class="probe-data">
         <p class="wires small">
           <span><i class="sw cyan" />top wire: node {d().nodes?.top}</span>
           <span><i class="sw orange" />bottom wire: node {d().nodes?.bottom}</span>
         </p>
-        <Show when={d().circle} fallback={<p class="note warning small">No circle found in the symbol, so nothing could be read.</p>}>
+        <Show when={d().battery}>
+          <ul class="votes">
+            <Votes label="plate" top={v().plate?.top || 0} bottom={v().plate?.bottom || 0} of={d().cleanings} needed={d().needed} />
+          </ul>
+          <p class="muted small vote-key">
+            <i class="sw cyan" />top <i class="sw orange" />bottom · line: {d().needed} of {d().cleanings} needed
+          </p>
+          <ul class="readings small">
+            <li>
+              <span>The long plate is +</span>
+              <b class={d().plus_node != null ? "ok" : "warn"}>
+                {d().plus_node != null ? `+ on node ${d().plus_node}` : "plates look the same length"}
+              </b>
+            </li>
+          </ul>
+        </Show>
+        <Show when={d().circle || d().battery} fallback={<p class="note warning small">No circle found in the symbol, so nothing could be read.</p>}>
+        <Show when={!d().battery}>
           <ul class="votes">
             <Votes label="+ sign" top={v().plus?.top || 0} bottom={v().plus?.bottom || 0} of={d().cleanings} needed={d().needed} />
             <Votes label="arrow" top={v().arrow?.top || 0} bottom={v().arrow?.bottom || 0} of={d().cleanings} needed={d().needed} />
@@ -512,6 +535,8 @@ function SourceCard(props) {
             <i class="sw cyan" />top <i class="sw orange" />bottom · line: {d().needed} of {d().cleanings} needed
           </p>
         </Show>
+        </Show>
+        <Show when={!d().battery}>
         <ul class="readings small">
           <li class={{ dim: kind() === "current" }}>
             <span>As a voltage source</span>
@@ -526,6 +551,7 @@ function SourceCard(props) {
             </b>
           </li>
         </ul>
+        </Show>
       </div>
     </article>
   );
@@ -733,7 +759,7 @@ function SimTab(props) {
             </label>
             <p class="muted small">AC runs on the detected netlist, so edits here apply to DC runs only.</p>
           </Show>
-          <p class="muted small">Source directions are read from the + signs and arrows. Check them against your drawing; to flip one, swap its two node numbers{mode() === "ac" ? " in CircuitJS1 or your own SPICE tool" : ""}.</p>
+          <p class="muted small">Source directions are read from the + signs, arrows and battery plates. Check them against your drawing; to flip one, swap its two node numbers{mode() === "ac" ? " in CircuitJS1 or your own SPICE tool" : ""}.</p>
           <div class="sim-actions">
             <button class="btn primary" disabled={running() || hasNone()} onClick={run}>
               {running() ? "Simulating…" : "Run SPICE analysis"}

@@ -219,7 +219,7 @@ Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXE
 
 *   **Wire-to-part connections:** `is_point_near_bbox` now measures the distance to the box on both axes. Before, a wire in line with a box edge could attach from across the image.
 *   **Crossing wires:** `_get_wire_groups` keeps two wires apart where YOLO finds a crossover, instead of merging them into one node.
-*   **Source direction:** `src/source_direction.py` reads the + sign or the arrow inside each source with image processing, and `set_direction` orders the nodes from it. The vision model's answer is used only when the drawing is unclear, and for batteries and diodes. The result warns when a direction couldn't be read.
+*   **Source direction:** `src/source_direction.py` reads the + sign or the arrow inside each source with image processing, and `set_direction` orders the nodes from it. The vision model's answer is used only when the drawing is unclear, and for batteries (until VIII) and diodes. The result warns when a direction couldn't be read.
 *   **Mega values:** `1M` on a resistor is written as `1Meg`, because SPICE reads `M` as milli.
 *   **Value reader:** `read_component_labels` replaces `gemini_labels_openrouter` and can call OpenRouter or Groq (`CV_VALUE_MODEL`).
 *   **Deployment:** added `ecosystem.config.js` for PM2. The server loads `.env` itself at startup.
@@ -252,3 +252,10 @@ Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXE
 *   **README:** a "What's new in December 2026" section, crossing wires and source direction as their own parts of phase 2, with screenshots of the app; the phase 2 figure has a crossing panel.
 *   **Cache:** `PIPELINE_VERSION` is now 7.
 
+
+## VIII. Battery polarity from the pixels, symbol standards and a project page (December 15, 2026)
+
+*   **Batteries:** `read_battery` in `src/source_direction.py` finds a battery's + from its longer end plate, in 12 clean-ups, instead of asking the vision model. On 49 hand-drawn CGHD batteries read both ways up: 70 of 98 right, 28 not sure, none wrong. The vision model is still the fallback when it isn't sure. `battery_panels` in `src/direction_debug.py` draws the battery's card in the *Pipeline* tab: the end plates found and the plate vote.
+*   **Symbol standards:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md), the README and the homepage now say that IEEE/ANSI and IEC/DIN symbols are both read, since CGHD contains both, and that an IEC source with its + beside the symbol gets its direction from the vision model.
+*   **Project page:** `index.html` (with `site/` and `.nojekyll`) is the page at jawadk.me/CircuitVision/, in place of the README rendered by Jekyll.
+*   **Cache:** `PIPELINE_VERSION` is now 8.
