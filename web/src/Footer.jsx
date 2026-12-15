@@ -25,8 +25,9 @@ const TEAM = [
   {
     name: "Jawad Khan",
     role: "pipeline and web app",
+    avatar: "https://avatars.githubusercontent.com/u/137785809?v=4&s=112",
     links: [
-      ["linkedin", "LinkedIn", "https://www.linkedin.com/in/jawadk-c66"],
+      ["linkedin", "LinkedIn", "https://www.linkedin.com/in/jkc66/"],
       ["github", "GitHub", "https://github.com/JKc66"],
       ["web", "Website", "https://jawadk.me"],
     ],
@@ -34,6 +35,7 @@ const TEAM = [
   {
     name: "Mahmoud Sameh",
     role: "models",
+    avatar: "https://avatars.githubusercontent.com/u/82774404?v=4&s=112",
     links: [
       ["linkedin", "LinkedIn", "https://www.linkedin.com/in/mah-sam"],
       ["github", "GitHub", "https://github.com/mah-sam"],
@@ -43,6 +45,7 @@ const TEAM = [
   {
     name: "Prof. Adel Abdennour",
     role: "supervisor",
+    avatar: "/team/adel-abdennour.webp",
     links: [
       ["linkedin", "LinkedIn", "https://www.linkedin.com/in/adel-benabdennour-66055224b/"],
       ["web", "Faculty page", "https://iu.edu.sa/f-m400681-0"],
@@ -88,6 +91,7 @@ export default function Footer() {
             <For each={TEAM}>
               {(p) => (
                 <li class="person">
+                  <img class="person-avatar" src={p.avatar} alt="" width="38" height="38" loading="lazy" />
                   <span class="person-name">{p.name}<small>{p.role}</small></span>
                   <span class="person-links">
                     <For each={p.links}>

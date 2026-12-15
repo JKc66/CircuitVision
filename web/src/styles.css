@@ -114,8 +114,9 @@ main { flex: 1; }
 .foot-col h2 { font-size: 0.8rem; color: var(--text); margin-bottom: 8px; }
 .foot-col ul { list-style: none; margin: 0; padding: 0; }
 .foot-col li a { display: inline-block; padding: 4px 0; }
-.foot-team .person { display: flex; align-items: center; gap: 14px; color: var(--link-2); }
-.person > span:first-child { min-width: 22ch; }
+.foot-team .person { display: flex; align-items: center; gap: 12px; color: var(--link-2); }
+.person-avatar { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); object-fit: cover; flex: none; }
+.person-name { min-width: 22ch; }
 .person-name small { display: block; font-size: 0.72rem; color: var(--muted); }
 .foot-team .person + .person { margin-top: 8px; }
 .section-head .muted a { color: var(--primary); white-space: nowrap; }
@@ -588,7 +589,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 
   .foot-main { grid-template-columns: 1fr 1fr; gap: 18px 16px; }
   .foot-team { grid-column: 1 / -1; }
-  .foot-team .person { justify-content: space-between; }
+  .foot-team .person { justify-content: flex-start; }
+  .person-name { flex: 1; min-width: 0; }
   .foot-team .person-links a { padding: 13px; }
   .foot-team .person-links { margin-right: -13px; grid-template-columns: repeat(3, 44px); }
   .foot-col li a { padding: 8px 0; }
