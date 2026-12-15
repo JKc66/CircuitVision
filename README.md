@@ -229,7 +229,7 @@ A Senior Design Project in the Electrical Engineering Department at the Islamic 
 
 - **[Mahmoud Sameh](https://github.com/mah-sam)**: the models, YOLOv11 and SAM 2. [LinkedIn](https://www.linkedin.com/in/mah-sam) · [website](https://mahmoud-sameh.me)
 - **[Jawad Khan](https://github.com/JKc66)**: the pipeline and the web app. [LinkedIn](https://www.linkedin.com/in/jawadk-c66) · [website](https://jawadk.me)
-- **[Prof. Adel Abdennour](https://iu.edu.sa/f-m400681-0)**, Electrical Engineering, Islamic University of Madinah: our supervisor. We thank him for his guidance and support throughout this Senior Design Project.
+- **[Prof. Adel Abdennour](https://iu.edu.sa/f-m400681-0)**, Electrical Engineering, Islamic University of Madinah: our supervisor ([LinkedIn](https://www.linkedin.com/in/adel-benabdennour-66055224b/)). We thank him for his guidance and support throughout this Senior Design Project.
 
 ## Citation
 
