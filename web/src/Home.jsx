@@ -239,7 +239,7 @@ export default function Home(props) {
       <section class="how" aria-labelledby="how-heading">
         <div class="section-head">
           <h2 id="how-heading">How it works</h2>
-          <span class="muted">Photo to simulation in 4 steps.</span>
+          <span class="muted">Photo to simulation in 4 steps. <a href="https://jawadk.me/work/circuitvision/" target="_blank" rel="noopener">Read the case study</a></span>
         </div>
         <ol class="how-grid">
           <For each={STEPS}>

@@ -197,6 +197,8 @@ export default function App() {
           <span>CircuitVision</span>
         </a>
         <nav>
+          <a class="nav-wide" href="https://jawadk.me/CircuitVision/" target="_blank" rel="noopener">How it works</a>
+          <a class="nav-wide" href="https://jawadk.me/work/circuitvision/" target="_blank" rel="noopener">Case study</a>
           <a href="https://github.com/JKc66/CircuitVision" target="_blank" rel="noopener">GitHub</a>
           <ThemeToggle />
         </nav>

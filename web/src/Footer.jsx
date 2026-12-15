@@ -3,15 +3,20 @@ import { For } from "solid-js";
 const REPO = "https://github.com/JKc66/CircuitVision";
 
 const PROJECT = [
-  ["Source code", REPO],
-  ["Report a problem", `${REPO}/issues`],
+  ["Project page", "https://jawadk.me/CircuitVision/"],
+  ["Case study", "https://jawadk.me/work/circuitvision/"],
+  ["README and code", REPO],
   ["Known limitations", `${REPO}/blob/main/docs/LIMITATIONS.md`],
+  ["How it was tested", `${REPO}/blob/main/docs/FIXES.md`],
   ["Changelog", `${REPO}/blob/main/CHANGELOG.md`],
+  ["Report a problem", `${REPO}/issues`],
 ];
 
 const BUILT_WITH = [
   ["YOLOv11", "https://github.com/ultralytics/ultralytics"],
   ["SAM 2", "https://github.com/facebookresearch/sam2"],
+  ["OpenCV", "https://opencv.org"],
+  ["Gemini", "https://ai.google.dev/gemini-api"],
   ["ngspice", "https://ngspice.sourceforge.io"],
   ["CircuitJS1", "https://www.falstad.com/circuit/"],
 ];
@@ -19,6 +24,7 @@ const BUILT_WITH = [
 const TEAM = [
   {
     name: "Jawad Khan",
+    role: "pipeline and web app",
     links: [
       ["linkedin", "LinkedIn", "https://www.linkedin.com/in/jawadk-c66"],
       ["github", "GitHub", "https://github.com/JKc66"],
@@ -27,10 +33,19 @@ const TEAM = [
   },
   {
     name: "Mahmoud Sameh",
+    role: "models",
     links: [
       ["linkedin", "LinkedIn", "https://www.linkedin.com/in/mah-sam"],
       ["github", "GitHub", "https://github.com/mah-sam"],
       ["web", "Website", "https://mahmoud-sameh.me"],
+    ],
+  },
+  {
+    name: "Prof. Adel Abdennour",
+    role: "supervisor",
+    links: [
+      ["linkedin", "LinkedIn", "https://www.linkedin.com/in/adel-benabdennour-66055224b/"],
+      ["web", "Faculty page", "https://iu.edu.sa/f-m400681-0"],
     ],
   },
 ];
@@ -68,12 +83,12 @@ export default function Footer() {
     <footer class="footer">
       <div class="foot-main">
         <div class="foot-col foot-team">
-          <h2>Made by</h2>
+          <h2>Team</h2>
           <ul>
             <For each={TEAM}>
               {(p) => (
                 <li class="person">
-                  <span>{p.name}</span>
+                  <span class="person-name">{p.name}<small>{p.role}</small></span>
                   <span class="person-links">
                     <For each={p.links}>
                       {([icon, label, href]) => (
@@ -92,7 +107,7 @@ export default function Footer() {
         <LinkList title="Built with" links={BUILT_WITH} />
       </div>
       <p class="foot-note">
-        <span>A Senior Design Project, open source under <a href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noopener">Apache 2.0</a>.</span>
+        <span>A Senior Design Project, Electrical Engineering, Islamic University of Madinah, 2024–25. Open source under <a href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noopener">Apache 2.0</a>.</span>
         <span>Demo limits apply, so please be gentle.</span>
       </p>
     </footer>
