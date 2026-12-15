@@ -46,6 +46,10 @@ When it isn't sure, and for batteries and diodes, the direction comes from Gemin
 
 The code is `src/source_direction.py`, and `read_source_directions` and `set_direction` in `src/circuit_analyzer.py`.
 
+**Debug view (15 December 2026).** Every analysis now shows how each source was read in the *Pipeline* tab: the symbol in the drawing, turned upright, its strokes and circle, the marks found and the votes. Both readings are kept, because only the value step says whether the part is a voltage or a current source.
+
+![Source direction debug view for five hand-drawn sources](images/source-direction.png)
+
 ## Also changed
 
 - Four new examples on the homepage: a three-mesh AC circuit, a flipped source, a sideways source and a Wheatstone bridge.

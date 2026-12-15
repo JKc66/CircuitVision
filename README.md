@@ -19,6 +19,9 @@
     <a href="https://github.com/JKc66/CircuitVision" target="_blank">
         <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=plastic&logo=github&logoColor=white" alt="View on GitHub" />
     </a>
+    <a href="https://jawadk.me/work/circuitvision/" target="_blank">
+        <img src="https://img.shields.io/badge/Case%20study-jawadk.me-1b1f1c?style=plastic" alt="Case study" />
+    </a>
 </p>
 
 <p align="center">
@@ -55,7 +58,7 @@
 ## Contents
 
 - [Overview](#overview)
-- [How it works](#how-it-works)
+- [How it works](#how-it-works) · [Case study](https://jawadk.me/work/circuitvision/)
 - [The demo](#the-demo)
 - [Run it](#run-it)
 - [Configuration and limits](#configuration-and-limits)
@@ -70,50 +73,65 @@
 
 ## Overview
 
-CircuitVision turns images of **electrical circuits** (hand-drawn, photographed or from schematics) into SPICE netlists, gives you the circuit's operating point, and lets you edit and simulate the circuit interactively in **CircuitJS1**. It chains **fine-tuned and custom-adapted models**: **YOLOv11** finds the components, an **adapted SAM 2 (Segment Anything Model 2)** traces the wires, custom node analysis connects them, and a **Gemini** vision model reads the component values.
+CircuitVision turns images of **electrical circuits** (hand-drawn, photographed or from schematics) into SPICE netlists, gives you the circuit's operating point, and lets you edit and simulate the circuit interactively in **CircuitJS1**. It chains **fine-tuned and custom-adapted models** with plain image processing: **YOLOv11** finds the components, an **adapted SAM 2 (Segment Anything Model 2)** traces the wires, custom node analysis connects them, **OpenCV** reads which way each source points, and a **Gemini** vision model reads the component values.
 
 The goal is to automate the tedious manual transcription of circuits, so engineers, students and hobbyists can digitise, understand and simulate them quickly.
 
 ## How it works
 
+Four phases, each narrowing the problem for the next. The figures are real output from the *Hand-drawn DC circuit* example. A longer write-up with more images is in the **[case study](https://jawadk.me/work/circuitvision/)**.
+
+### 1. Find the parts
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase1-light.webp">
+  <img width="100%" src="static/Figures/phase1-dark.webp" alt="Phase 1: the photo, YOLOv11 boxes on every part and label, and the crop window around the circuit">
+</picture>
+
+A **YOLOv11** model fine-tuned on electrical-circuit datasets boxes every component, value label, junction and crossing, reaching **mAP-50 of 0.9313**. Non-maximum suppression by confidence removes duplicate boxes. The image is then cropped to the main group of parts, widened so nearby value labels stay in, and every box is moved into the cropped image.
+
+### 2. Trace the wires
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase2-light.webp">
+  <img width="100%" src="static/Figures/phase2-dark.webp" alt="Phase 2: the SAM 2 wire mask, the mask with the parts cut out, the nodes in colour, and a source's + sign found by image processing">
+</picture>
+
+A fine-tuned **SAM 2** paints the wires; it reaches **98.7% pixel accuracy** after training on only 267 CGHD masks. The parts are cut out of the mask, each piece of wire left is a node, and a part joins the nodes that touch its box. Wires that cross without joining are kept apart where YOLO finds the crossing ([before and after](docs/FIXES.md#crossing-wires)).
+
+**Source direction (image processing first, vision model second).** Flipping a source flips the sign of the answer, so each source's node order has to match the drawing. `src/source_direction.py` reads it from the pixels, with no model and no API call, in about 40 ms per source:
+
+1. The symbol is cropped and turned so its two wires leave at the top and the bottom.
+2. The pen strokes are separated from the paper, ruled lines are removed, and the circle is found.
+3. **+** is where two strokes cross, **−** is one separate straight stroke on the other side, and an **arrow** is wider at its head. A sine wave is one long bent stroke, and has no + side.
+4. 24 clean-ups of the crop each vote. With no clear winner the answer is "not sure".
+
+When the pixels aren't sure, and always for batteries and diodes, the direction comes from the vision model's answer in the value request. If neither can read it, the result names the source and takes its first node as +. On 127 hand-drawn sources (254 readings) the pixel reader got 226 right, 28 not sure and none wrong; see [FIXES.md](docs/FIXES.md#source-direction). Every analysis shows how each source was read in the *Pipeline* tab:
+
 <p align="center">
-  <b>Phase 1: Component Detection</b><br>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="static/Figures/Darkmode_CircuitVision2x_phase1.png">
-    <source media="(prefers-color-scheme: light)" srcset="static/Figures/Lightmode_CircuitVision2x_phase1.png">
-    <img width="100%" src="static/Figures/Darkmode_CircuitVision2x_phase1.png" alt="Phase 1: Component Detection">
-  </picture>
-  <b>Phase 2: Topology Analysis</b><br>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="static/Figures/Darkmode_CircuitVision2x_phase2.png">
-    <source media="(prefers-color-scheme: light)" srcset="static/Figures/Lightmode_CircuitVision2x_phase2.png">
-    <img width="100%" src="static/Figures/Darkmode_CircuitVision2x_phase2.png" alt="Phase 2: Topology Analysis">
-  </picture>
-  <b>Phase 3: Netlist Generation</b><br>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="static/Figures/Darkmode_CircuitVision2x_phase3.png">
-    <source media="(prefers-color-scheme: light)" srcset="static/Figures/Lightmode_CircuitVision2x_phase3.png">
-    <img width="100%" src="static/Figures/Darkmode_CircuitVision2x_phase3.png" alt="Phase 3: Netlist Generation">
-  </picture>
-  <b>Phase 4: Simulation</b><br>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="static/Figures/Darkmode_CircuitVision2x_phase4.png">
-    <source media="(prefers-color-scheme: light)" srcset="static/Figures/Lightmode_CircuitVision2x_phase4.png">
-    <img width="100%" src="static/Figures/Darkmode_CircuitVision2x_phase4.png" alt="Phase 4: Simulation">
-  </picture>
+  <img width="100%" src="docs/images/source-direction.png" alt="Source direction debug view: each source in the drawing, turned upright, its pen strokes and circle, the + sign, minus stroke or arrow found, and the votes">
 </p>
 
-**Component detection (fine-tuned YOLOv11).** A YOLOv11 model fine-tuned on electrical-circuit datasets finds the components, reaching **mAP-50 of 0.9313**. Non-maximum suppression removes duplicate boxes, and boxes are re-mapped after cropping.
+### 3. Write the netlist
 
-**Cropping and segmentation (YOLO + SAM 2).** The image is first cropped to the area covered by the detected components, which removes background noise. A fine-tuned **SAM 2** then produces a binary mask of the wires; it reaches **98.7% accuracy** on circuit segmentation after training on only 267 images.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase3-light.webp">
+  <img width="100%" src="static/Figures/phase3-dark.webp" alt="Phase 3: the numbered image, the netlist without values, the vision model's answer, and the final SPICE netlist">
+</picture>
 
-**Node and connection analysis.** A custom algorithm takes the wire mask (with component areas removed) and the boxes, finds the connected traces and corners, and turns them into nodes, with fallbacks for hard images. Wires that cross without joining are kept apart where YOLO finds the crossing. Image processing then reads the + sign or arrow inside each source, which sets its direction.
+1. A *valueless* netlist is written from the parts and how they connect, with the sources already in the order read above.
+2. An image with each part numbered is sent to a vision model (Gemini 3.8 Flash through OpenRouter by default, or a Groq model), which reads each part's type and value (10 kΩ, 100 µF, 12 V…), cross-checks YOLO's classes, and gives a direction for the parts the pixels couldn't read. The two are merged into a SPICE-ready netlist. The examples use checked values from `examples/values.json` and never call the model.
 
-**Netlist generation in two stages.**
-1. A *valueless* netlist is written from the detected components and how they connect.
-2. An image with each component numbered is sent to a Gemini vision model (through OpenRouter), which reads each component's type and value (10 kΩ, 100 µF, 12 V…), and cross-checks YOLO's classes. The result is filtered into a SPICE-ready netlist.
+### 4. Simulate
 
-**Simulation & interactive viewer.** DC operating point or AC analysis at a chosen frequency, run with ngspice through PySpice. You can also download a standard `.cir` SPICE netlist or open the circuit inside an embedded **Falstad CircuitJS1** viewer (complete with live oscilloscopes, parameter sliders, schematic editing, and KiCad/SPICE export).
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="static/Figures/phase4-light.webp">
+  <img width="100%" src="static/Figures/phase4-dark.webp" alt="Phase 4: the netlist, the node voltages and currents from ngspice, and the same circuit running in CircuitJS1">
+</picture>
+
+**ngspice** (through PySpice) solves the DC operating point, or AC phasors at one frequency. You can also download a standard `.cir` file, or open the circuit in an embedded **Falstad CircuitJS1**, with live scopes, sliders, schematic editing and KiCad/SPICE export.
+
+**Pipeline order.** The server runs these stages, which the wait screen shows one by one: finding components (YOLO), tracing the wires (crop, then SAM 2), checking terminals, an optional Gemini direction hint (only with `GEMINI_API_KEY`), labelling parts, connecting nodes, and writing the netlist (including the pixel direction reading). Values are read later, when you ask for them. The *Pipeline* tab of every result shows each stage's images and timings. The figures above are drawn by `tools/figures/make_phase_figures.py`.
 
 ## The demo
 
@@ -121,8 +139,9 @@ The web demo at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)** i
 
 - **Upload or pick an example.** Drop, paste or choose a JPG, PNG or WebP image up to 8 MB. EXIF rotation is applied first, as phones often store photos sideways.
 - **Watch it work.** A wait screen shows each pipeline stage with its timing, a progress bar, your place in the queue with an ETA, and a short quiz while SAM 2 traces the wires (about 16 s on a 4-core ARM CPU).
-- **Look inside.** The results have five tabs: *Overview* (detections, component table, timings), *Nodes* (SAM 2 mask, contours, node map and other debug images), *Netlist* (valueless netlist, then **Get component values** for the final netlist, plus `.cir` download), *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it) and *CircuitJS1* (opens the digitized circuit in an interactive Falstad CircuitJS1 viewer where you can tweak values, add/remove parts, attach scopes, and export to KiCad or SPICE).
+- **Look inside.** The results have five tabs: *Overview* (the photo and the detections, confidence and time per step), *Pipeline* (one card per stage with its images and facts: image details and EXIF, YOLO boxes, the crop window, the SAM 2 mask, the node masks, how each source's direction was read, and the numbered image), *Netlist* (valueless netlist, then **Get component values** for the final netlist, plus `.cir` download), *Simulation* (DC or AC, chosen automatically; you can edit the netlist before running it) and *CircuitJS1* (opens the digitized circuit in an interactive Falstad CircuitJS1 viewer where you can tweak values, add/remove parts, attach scopes, and export to KiCad or SPICE).
 - **Share.** Every result has a link; results are cached on disk by image hash, so a repeat or an example opens instantly.
+- **Light or dark.** The page follows the system theme; the button in the header switches it and remembers the choice.
 
 `src/` is the pipeline from the original Streamlit app, with later fixes. `api/st_shim.py` stands in for the `streamlit` module so the pipeline's `st.*` calls are captured instead of drawn, and `api/pipeline.py` runs the steps in the same order as the original app.
 
@@ -174,8 +193,8 @@ The demo runs one analysis at a time from a queue. Everything below is set by en
 | `OPENROUTER_API_KEY` | *(required)* | Value reading (the "Get component values" step) |
 | `CV_VALUE_MODEL` | `google/gemini-3.8-flash` | Model that reads the values. An OpenRouter id, or `groq:<id>` for Groq |
 | `GROQ_API_KEY` | *(optional)* | Only for a `groq:` model |
-| `GEMINI_API_KEY` | *(optional)* | Extra direction hints for sources; skipped when unset |
-| `CV_TORCH_THREADS` | `4` in compose | CPU threads for torch; set to your core count |
+| `GEMINI_API_KEY` | *(optional)* | An extra Gemini direction hint before node analysis; skipped when unset. Directions are read from the pixels either way |
+| `CV_TORCH_THREADS` | `4` in `ecosystem.config.js` | CPU threads for torch; set to your core count |
 | `CV_IP_HEADER` | `cf-connecting-ip,x-forwarded-for` | Headers holding the visitor's IP, first match wins |
 | `CV_MAX_UPLOAD_MB` | `8` | Upload size limit |
 | `CV_QUEUE_MAX` | `6` | Analyses waiting in the queue before new ones are turned away |
@@ -215,10 +234,12 @@ api/            FastAPI server, queue, cache, limits, Streamlit stand-in
   st_shim.py      fake `streamlit` module that captures st.* output
 web/            Solid.js + Vite page (including `circuitjs.js` for CircuitJS1 XML & `.cir` export; `web/dist` is the built page)
 src/            the CircuitVision pipeline (detection, SAM 2, nodes, netlist, SPICE)
+  source_direction.py  reads the + sign, arrow or sine wave inside each source
+  direction_debug.py   draws that reading for the Pipeline tab
 examples/       example gallery (examples.json + images)
-tools/          generate_examples.py (Circuits 1 PNGs) and prepare_examples.py (Wikimedia Commons candidates)
+tools/          generate_examples.py (Circuits 1 PNGs), prepare_examples.py (Wikimedia Commons candidates), figures/ (README phase figures)
 models/         configs/ is tracked; weights come from download_models.py
-static/         images and figures for the README
+static/         images and figures for the README (Figures/ is drawn by tools/figures)
 docs/           current limitations, and fixes with how they were tested
 ecosystem.config.js  PM2 process file
 ```

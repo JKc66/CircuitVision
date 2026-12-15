@@ -233,3 +233,13 @@ Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXE
 *   **Loading:** images hold their space and shimmer until they arrive, and photos are served as WebP. `ValueReader.jsx` shows the numbered parts while the model reads, then fills in the values.
 *   **Failed value requests** are no longer cached, so they can be retried.
 *   **Footer:** links to the team, the code, the docs and the tools the app is built with.
+
+## VI. Debug views, light mode and new figures (December 15, 2026)
+
+*   **Pipeline tab:** replaces the Nodes tab. One compact card per stage (input, detection, crop, wires, nodes, source directions, netlist) with its time, a few facts and its images. The Overview shows confidence and time per step as bars.
+*   **Source direction debug image:** `src/direction_debug.py` draws each source in the drawing, turned upright, its pen strokes and circle, the + crossing, − stroke or arrow found, and the votes, with both readings (as a voltage and as a current source). `source_direction.py` only exposes its masks through `cleanings`, `_sign_parts` and `_arrow_parts`; its answers are unchanged (checked on 360 readings from the cached results).
+*   **Back from the Streamlit app:** a crop image (every YOLO box, the part cluster, the value labels that widened the crop, and the final window), the crop facts, and the image details (format, size, file size, EXIF tags and whether the photo was turned).
+*   **Light mode:** follows the system theme until the header button is used, then remembers the choice. Colours are CSS variables; in light mode the green is darker so text stays readable.
+*   **Homepage:** shorter "What it can read" lists, with a link to [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+*   **README figures:** the four Excalidraw phase figures (3 to 13 MB each) are replaced by figures drawn from a real run by `tools/figures/make_phase_figures.py` (about 60 KB each, dark and light).
+*   **Cache:** `PIPELINE_VERSION` is now 6.
