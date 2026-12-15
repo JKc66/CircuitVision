@@ -23,6 +23,10 @@ Each colour is one node. Before, crossing wires shared a colour and parts went m
 
 **How it works.** YOLO marks the crossing. If exactly four wires enter that box, opposite wires are joined and the two pairs stay apart. If that would leave a wire that reaches fewer than two parts, the crossing is treated as a connection again. The code is `_get_wire_groups` in `src/circuit_analyzer.py`.
 
+**In the app (15 December 2026).** The *Pipeline* tab shows every crossing YOLO found in your image: the drawing around it, the wires entering its box (opposite wires in the same colour) and the nodes after the split, with what was decided: kept apart, joined by a dot, joined again because a wire would reach fewer than two parts, or left alone because not four wires enter. The *Crossing wires* example shows it.
+
+![Crossing wires in the Pipeline tab](images/pipeline-crossing-dark.webp)
+
 **How fair the test is.** SAM 2 was trained on the same dataset, so its wire tracing may do better on these photos than on new ones. Both columns use the same traced wires, so the before and after comparison is fair.
 
 ### Source direction
@@ -46,9 +50,9 @@ When it isn't sure, and for batteries and diodes, the direction comes from Gemin
 
 The code is `src/source_direction.py`, and `read_source_directions` and `set_direction` in `src/circuit_analyzer.py`.
 
-**Debug view (15 December 2026).** Every analysis now shows how each source was read in the *Pipeline* tab: the symbol in the drawing, turned upright, its strokes and circle, the marks found and the votes. Both readings are kept, because only the value step says whether the part is a voltage or a current source.
+**In the app (15 December 2026).** Every analysis shows how each source was read in the *Pipeline* tab: the symbol in the drawing, turned upright, its strokes and circle, the marks found, and the votes of the 24 clean-ups as bars, with the 9 needed marked. Both readings are kept, as a voltage and as a current source, because only the value step says which the part is. Once the values are read, each card says whether the pixels or the vision model set the direction.
 
-![Source direction debug view for five hand-drawn sources](images/source-direction.png)
+![Source directions in the Pipeline tab](images/pipeline-sources-dark.webp)
 
 ## Also changed
 

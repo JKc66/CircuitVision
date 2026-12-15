@@ -142,6 +142,7 @@ def run_node_analysis(current_analyzer, img_for_analysis, crpd_sam_mask_nodes, b
     if bboxes_for_analysis_nodes is not None and crpd_sam_mask_nodes is not None and current_analyzer.use_sam2:
         try:
             app_logger.debug("Step 2: Analyzing node connections using cropped SAM mask and adjusted bboxes...")
+            current_analyzer.crossings_shown = []
             nodes_identified, emptied_mask, enhanced, contour_image, final_visualization, conn_points_img = current_analyzer.get_node_connections(
                 img_for_analysis,             
                 crpd_sam_mask_nodes,   
@@ -154,6 +155,7 @@ def run_node_analysis(current_analyzer, img_for_analysis, crpd_sam_mask_nodes, b
             active_results_dict['enhanced_mask'] = enhanced
             active_results_dict['contour_image'] = contour_image
             active_results_dict['connection_points_image'] = conn_points_img
+            active_results_dict['crossings'] = getattr(current_analyzer, 'crossings_shown', [])
         except Exception as e:
             error_msg = f"Error during node analysis: {str(e)}"
             app_logger.error(error_msg)
@@ -179,7 +181,7 @@ def run_initial_netlist_generation(current_analyzer, identified_nodes, img_for_a
         try:
             app_logger.debug("Step 3: Generating initial netlist...")
             valueless_netlist_generated = current_analyzer.generate_netlist_from_nodes(identified_nodes)
-            active_results_dict['direction_image'] = current_analyzer.read_source_directions(
+            active_results_dict['directions'] = current_analyzer.read_source_directions(
                 valueless_netlist_generated, img_for_analysis)
             valueless_netlist_text = '\n'.join([current_analyzer.stringify_line(line) for line in valueless_netlist_generated])
             app_logger.debug(f"Generated initial netlist with {len(valueless_netlist_generated)} components")

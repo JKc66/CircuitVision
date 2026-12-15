@@ -1,9 +1,10 @@
 """
 Draws the four phase figures in static/Figures from one cached analysis.
 
-    python tools/figures/make_phase_figures.py <cache/HASH> <circuitjs.png> <out-dir>
+    python tools/figures/make_phase_figures.py <cache/HASH> <circuitjs.png> <out-dir> [server] [<cache/CROSSING>]
 
 <cache/HASH> is a result folder with final.json (open the result and get its values once).
+<cache/CROSSING> is a result with a crossing in it (the Crossing wires example), for phase 2.
 <circuitjs.png> is a screenshot of the circuit in CircuitJS1, cropped to the drawing.
 The script writes one HTML page per phase and theme into <out-dir>/html, with the images
 next to them. Render each page at 800 CSS px wide and device scale 2, for example with
@@ -79,19 +80,24 @@ def main(result, circuitjs, out):
     summary = json.loads((result / "summary.json").read_text())
     final = json.loads((result / "final.json").read_text())
     for name in ("original_image", "yolo_raw_image", "crop_image", "sam2_output", "node_mask",
-                 "contour_image", "enum_img", "direction_image"):
+                 "contour_image", "enum_img"):
         shutil.copy(result / f"{name}.png", out / f"{name}.png")
     shutil.copy(circuitjs, out / "circuitjs.png")
     shutil.copy(FONT_DIR / "jetbrains-mono-latin-400-normal.woff2", out / "jb400.woff2")
     shutil.copy(FONT_DIR / "jetbrains-mono-latin-600-normal.woff2", out / "jb600.woff2")
-    # The first source's upright symbol and the marks found, from the direction image.
     from PIL import Image
-    d = Image.open(out / "direction_image.png")
-    row = d.crop((12, 82, d.width - 12, 282))
-    both = Image.new("RGB", (410, 200), (22, 22, 22))
-    both.paste(row.crop((210, 0, 410, 200)), (0, 0))
-    both.paste(row.crop((630, 0, 830, 200)), (210, 0))
-    both.save(out / "direction.png")
+
+    def pair(left, right, name):
+        both = Image.new("RGB", (410, 200), (12, 12, 12))
+        both.paste(Image.open(left).convert("RGB").resize((200, 200)), (0, 0))
+        both.paste(Image.open(right).convert("RGB").resize((200, 200)), (210, 0))
+        both.save(out / name)
+
+    # The first source: turned upright, and the marks found (src/direction_debug.py).
+    pair(result / "src0_upright.png", result / "src0_marks.png", "direction.png")
+    crossing = Path(sys.argv[5]) if len(sys.argv) > 5 else None
+    if crossing:  # the wires entering the crossing, and the nodes after the split
+        pair(crossing / "cross0_wires.png", crossing / "cross0_nodes.png", "crossing.png")
 
     crop = summary.get("crop") or {}
     size = lambda s: f"{s[0]}×{s[1]}" if s and len(s) == 2 else "?"
@@ -111,12 +117,12 @@ def main(result, circuitjs, out):
              card(pic("yolo_raw_image.png"), "YOLOv11", f"{summary.get('detections', '?')} boxes, duplicates removed"),
              card(pic("crop_image.png"), "Crop", f"{size(crop.get('from'))} → {size(crop.get('to'))}, widened for value labels")],
             ["YOLOv11 <b>mAP50 0.93</b>", "NMS by confidence", f"<b>{summary['timings'].get('YOLO Component Detection', 0)}s</b> on CPU"]),
-        2: ("PHASE 2", "Trace the wires", "A fine-tuned SAM 2 paints the wires; the parts are cut out, every piece of wire left is a node, and image processing reads each source's direction.",
+        2: ("PHASE 2", "Trace the wires", "A fine-tuned SAM 2 paints the wires; the parts are cut out and every piece of wire left is a node. Wires that cross without a dot are kept apart, and image processing reads each source's direction.",
             [card(pic("sam2_output.png"), "SAM 2 mask", "98.7% pixel accuracy"),
-             card(pic("node_mask.png"), "Parts cut out", "What is left are the wires"),
              card(pic("contour_image.png"), "Nodes", f"{summary.get('node_count')} nodes, one colour each"),
+             *([card(pic("crossing.png"), "Crossing wires", "Cut out, opposite wires joined: two nodes")] if crossing else []),
              card(pic("direction.png"), "Source direction", "+ found where two strokes cross")],
-            ["SAM 2 trained on <b>267</b> CGHD masks", "Crossings kept apart", "Direction: <b>226 of 254</b> right, none wrong"]),
+            ["SAM 2 trained on <b>267</b> CGHD masks", "Crossings: <b>7 of 7</b> right", "Direction: <b>226 of 254</b> right, none wrong"]),
         3: ("PHASE 3", "Write the netlist", "A netlist without values comes from the nodes. A vision model reads each numbered part's value, and the two are merged.",
             [card(pic("enum_img.png"), "Numbered parts", "What the vision model sees"),
              card(code(summary["netlist_valueless"]), "Netlist, no values", "Directions already set"),

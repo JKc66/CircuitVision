@@ -46,7 +46,6 @@ IMAGE_KEYS = [
     "enhanced_mask",
     "connection_points_image",
     "crop_image",
-    "direction_image",
     "enum_img",
 ]
 
@@ -183,6 +182,17 @@ def crop_picture(image_rgb, raw_boxes, info):
     return img
 
 
+def plain(v):
+    """numpy values as plain Python ones, so they can go into JSON."""
+    if isinstance(v, dict):
+        return {str(k): plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [plain(x) for x in v]
+    if isinstance(v, np.generic):
+        return v.item()
+    return v
+
+
 def to_png(arr) -> bytes | None:
     """Encodes a pipeline image (RGB, gray, bool or float) as PNG bytes."""
     if arr is None:
@@ -309,6 +319,19 @@ def run_analysis(image_rgb: np.ndarray, on_stage=None):
     }
     images = {k: to_png(active_results.get(k)) for k in IMAGE_KEYS}
     images = {k: v for k, v in images.items() if v}
+    # Sources and crossings: small pictures as images, the rest as data the page writes out.
+    for key, prefix in (("directions", "src"), ("crossings", "cross")):
+        shown = []
+        for i, item in enumerate(active_results.get(key) or []):
+            item = dict(item)
+            names = {}
+            for panel, arr in (item.pop("pictures", None) or {}).items():
+                png = to_png(arr)
+                if png:
+                    names[panel] = f"{prefix}{i}_{panel}"
+                    images[names[panel]] = png
+            shown.append(plain({**item, "images": names}))
+        summary[key] = shown
     state = {
         "netlist": deepcopy(active_results.get("netlist")),
         "enum_img": active_results.get("enum_img"),
@@ -360,6 +383,23 @@ def direction_messages(netlist: list) -> list:
     return out
 
 
+def direction_sources(netlist: list) -> list:
+    """For each source: its final name, and whether the pixels, the vision model or nothing set its direction."""
+    out = []
+    for line in netlist:
+        kind = line.get("component_type")
+        if kind not in ("V", "E", "I", "G"):
+            continue
+        nodes = [line.get("node_1"), line.get("node_2")]
+        pixel = line.get("plus_node") if kind in ("V", "E") else line.get("arrow_node")
+        by = "pixels" if pixel in nodes else "model" if line.get("direction_read") else "none"
+        if kind in ("V", "E") and line.get("sine") and by == "none":
+            by = "sine"
+        out.append(plain({"uid": line.get("persistent_uid"), "name": f"{kind}{line.get('component_num')}",
+                          "class": line.get("class"), "nodes": nodes, "by": by}))
+    return out
+
+
 def run_final_netlist(state: dict, labels: list | None = None):
     """Asks the vision model for component values, unless `labels` already has them."""
     analyzer = load_analyzer()
@@ -382,6 +422,7 @@ def run_final_netlist(state: dict, labels: list | None = None):
         messages += direction_messages(results.get("netlist") or [])
     final = {
         "netlist_text": results.get("netlist_text"),
+        "sources": direction_sources(results.get("netlist") or []),
         "vlm_output": jsonable(results.get("vlm_stage2_output")),
         "seconds": round(time.time() - t0, 2),
         "messages": messages,

@@ -23,7 +23,6 @@ const IMAGE_TITLES = {
   enhanced_mask: "Enhanced mask",
   connection_points_image: "Connection points",
   crop_image: "Crop window",
-  direction_image: "Source directions",
   enum_img: "Image sent to the vision model",
 };
 
@@ -201,7 +200,7 @@ export default function Results(props) {
           </Match>
 
           <Match when={tab() === "pipeline"}>
-            <PipelineTab result={r()} Figure={Figure} />
+            <PipelineTab result={r()} final={final()} Figure={Figure} />
           </Match>
 
           <Match when={tab() === "netlist"}>
@@ -288,10 +287,14 @@ function PipelineTab(props) {
   const exif = () => Object.entries(img().exif || {});
   const size = (s) => (s?.length === 2 ? `${s[0]}×${s[1]}` : null);
   const F = props.Figure;
+  const crossings = () => r().crossings || [];
+  const order = () =>
+    ["input", "detect", "crop", "wires", crossings().length && "crossings", "nodes", (r().directions || []).length && "directions", "netlist"].filter(Boolean);
+  const num = (k) => String(order().indexOf(k) + 1).padStart(2, "0");
   return (
     <div class="pipeline">
       <Stage
-        num="01"
+        num={num("input")}
         title="Input"
         text="The photo as uploaded. Phones often store photos sideways, so the EXIF orientation is applied first."
         facts={[
@@ -313,7 +316,7 @@ function PipelineTab(props) {
         <F k="original_image" />
       </Stage>
       <Stage
-        num="02"
+        num={num("detect")}
         title="Detect parts"
         time={t("YOLO Component Detection", "Terminal Reclassification")}
         text="YOLOv11 boxes every part, label, junction and crossing. Duplicate boxes are removed by confidence."
@@ -322,7 +325,7 @@ function PipelineTab(props) {
         <F k="yolo_raw_image" />
       </Stage>
       <Stage
-        num="03"
+        num={num("crop")}
         title="Crop"
         time={t("YOLO-based Image Cropping")}
         text="The image is cut to the main group of parts, widened for nearby value labels, so the next steps see less background."
@@ -342,7 +345,7 @@ function PipelineTab(props) {
         <F k="crop_image" />
       </Stage>
       <Stage
-        num="04"
+        num={num("wires")}
         title="Trace the wires"
         time={t("SAM2 Segmentation on YOLO-Cropped Image", "SAM2 Segmentation on Original Image")}
         text="A fine-tuned SAM 2 paints every wire. This is nearly all of the run time on the CPU."
@@ -350,30 +353,57 @@ function PipelineTab(props) {
         <F k="sam2_output" />
         <F k="contour_image" />
       </Stage>
+      <Show when={crossings().length}>
+        <Stage
+          num={num("crossings")}
+          title="Crossing wires"
+          wide
+          text="Two wires drawn across each other without a dot are one blob in the wire mask. Where YOLO boxed a crossing and exactly four wires enter it, the box is cut out and opposite wires are joined again, so each wire keeps its own node."
+          extra={
+            <p class="legend small">
+              <i class="sw cyan" />one wire <i class="sw orange" />the other wire <i class="sw green" />crossing box
+            </p>
+          }
+        >
+          <div class="probe-list">
+            <For each={crossings()}>{(c, i) => <CrossingCard c={c} i={i()} result={r()} />}</For>
+          </div>
+        </Stage>
+      </Show>
       <Stage
-        num="05"
+        num={num("nodes")}
         title="Connect nodes"
         time={t("Node Analysis")}
         text="The parts are cut out of the wire mask. Each piece of wire left is a node, and a part joins the nodes that touch its box."
-        facts={[`${r().node_count} nodes`]}
+        facts={[
+          `${r().node_count} nodes`,
+          r().crossings && (crossings().length ? `${crossings().filter((c) => c.status === "apart").length} of ${crossings().length} crossings kept apart` : "No crossing wires found"),
+        ]}
       >
         <F k="node_mask" />
         <F k="enhanced_mask" />
         <F k="connection_points_image" />
         <F k="node_visualization" />
       </Stage>
-      <Show when={r().image_urls?.direction_image}>
+      <Show when={(r().directions || []).length}>
         <Stage
-          num="06"
+          num={num("directions")}
           title="Source directions"
           wide
-          text="Each source is turned so its wires leave at the top and the bottom. A + is where two strokes cross, and an arrow is wider at its head. 24 clean-ups of the crop vote; when they don't agree, the vision model decides when you get the values."
+          text="Each source is turned so its wires leave at the top and the bottom. A + is where two strokes cross, a − is one straight stroke, and an arrow is wider at its head. 24 clean-ups of the crop vote; without a clear winner the vision model decides, when you get the values."
+          extra={
+            <p class="legend small">
+              <i class="sw cyan" />top wire, circle <i class="sw orange" />bottom wire, − stroke <i class="sw green" />+ crossing <i class="sw violet" />arrow
+            </p>
+          }
         >
-          <F k="direction_image" />
+          <div class="probe-list">
+            <For each={r().directions}>{(d) => <SourceCard d={d} result={r()} final={props.final} />}</For>
+          </div>
         </Stage>
       </Show>
       <Stage
-        num={r().image_urls?.direction_image ? "07" : "06"}
+        num={num("netlist")}
         title="Write the netlist"
         time={t("Netlist Generation")}
         text="One line per part between its two nodes. The numbered image is what the vision model reads the values from."
@@ -390,6 +420,142 @@ function PipelineTab(props) {
         <pre class="pre netlist-pre">{r().netlist_valueless}</pre>
       </Stage>
     </div>
+  );
+}
+
+const SOURCE_PICS = [
+  ["drawing", "In the drawing"],
+  ["upright", "Turned upright"],
+  ["strokes", "Strokes, circle"],
+  ["marks", "Marks found"],
+];
+const CROSS_PICS = [
+  ["drawing", "In the drawing"],
+  ["wires", "Wires entering"],
+  ["nodes", "Nodes after"],
+];
+
+function Pics(props) {
+  const r = () => props.result;
+  return (
+    <div class="probe-pics" style={{ "--n": props.pics.length }}>
+      <For each={props.pics}>
+        {([k, label]) => (
+          <Show when={props.images?.[k] && r().image_urls?.[props.images[k]]}>
+            <figure class="figure">
+              <LoadingImage src={r().image_urls[props.images[k]]} size={r().image_sizes?.[props.images[k]]} alt={`${props.name}: ${label}`} />
+              <figcaption>{label}</figcaption>
+            </figure>
+          </Show>
+        )}
+      </For>
+    </div>
+  );
+}
+
+// One row of votes: how many of the clean-ups put the mark at the top, at the bottom, or saw none.
+function Votes(props) {
+  const pct = (n) => `${(n / Math.max(props.of, 1)) * 100}%`;
+  return (
+    <li class="vote">
+      <span class="vote-label">{props.label}</span>
+      <span class="vote-track" title={`${props.needed} of ${props.of} needed`}>
+        <span class="vote-top" style={{ width: pct(props.top) }} />
+        <Show when={props.bottom != null}><span class="vote-bottom" style={{ width: pct(props.bottom) }} /></Show>
+        <i class="vote-need" style={{ left: pct(props.needed) }} />
+      </span>
+      <span class="vote-val">
+        {props.bottom == null ? `${props.top} of ${props.of}` : `${props.top} · ${props.bottom}`}
+      </span>
+    </li>
+  );
+}
+
+const BY = {
+  pixels: ["ok", "Set from the pixels"],
+  model: ["warn", "Set by the vision model"],
+  sine: ["info", "Sine wave: no + side"],
+  none: ["bad", "Not read: check it against the drawing"],
+};
+
+function SourceCard(props) {
+  const d = () => props.d;
+  const fin = () => (props.final?.sources || []).find((s) => s.uid && s.uid === d().uid);
+  const kind = () => {
+    const c = fin()?.class || d().class || "";
+    return c.startsWith("current") ? "current" : c.startsWith("voltage") || c.startsWith("ac") ? "voltage" : null;
+  };
+  const v = () => d().votes || {};
+  return (
+    <article class="probe">
+      <header class="probe-head">
+        <b>{d().name}</b>
+        <Show when={fin() && fin().name !== d().name}><span class="muted small">→ {fin().name}</span></Show>
+        <span class="muted small">{pretty(fin()?.class || d().class)}</span>
+        <Show when={fin()}>
+          <span class={`verdict ${BY[fin().by]?.[0]}`}>{BY[fin().by]?.[1]}</span>
+        </Show>
+      </header>
+      <Pics pics={SOURCE_PICS} images={d().images} result={props.result} name={d().name} />
+      <div class="probe-data">
+        <p class="wires small">
+          <span><i class="sw cyan" />top wire: node {d().nodes?.top}</span>
+          <span><i class="sw orange" />bottom wire: node {d().nodes?.bottom}</span>
+        </p>
+        <Show when={d().circle} fallback={<p class="note warning small">No circle found in the symbol, so nothing could be read.</p>}>
+          <ul class="votes">
+            <Votes label="+ sign" top={v().plus?.top || 0} bottom={v().plus?.bottom || 0} of={d().cleanings} needed={d().needed} />
+            <Votes label="arrow" top={v().arrow?.top || 0} bottom={v().arrow?.bottom || 0} of={d().cleanings} needed={d().needed} />
+            <Votes label="sine" top={v().sine || 0} of={d().cleanings} needed={d().needed} />
+          </ul>
+          <p class="muted small vote-key">
+            <i class="sw cyan" />top <i class="sw orange" />bottom · line: {d().needed} of {d().cleanings} needed
+          </p>
+        </Show>
+        <ul class="readings small">
+          <li class={{ dim: kind() === "current" }}>
+            <span>As a voltage source</span>
+            <b class={d().sine ? "info" : d().plus_node != null ? "ok" : "warn"}>
+              {d().sine ? "sine wave, no + side" : d().plus_node != null ? `+ on node ${d().plus_node}` : "not sure"}
+            </b>
+          </li>
+          <li class={{ dim: kind() === "voltage" }}>
+            <span>As a current source</span>
+            <b class={d().arrow_node != null ? "ok" : "warn"}>
+              {d().arrow_node != null ? `arrow points to node ${d().arrow_node}` : "not sure"}
+            </b>
+          </li>
+        </ul>
+      </div>
+    </article>
+  );
+}
+
+const CROSS = {
+  apart: ["ok", "Kept apart", "Four wires enter. Opposite wires are joined, so the two wires stay two nodes."],
+  joined: ["warn", "Joined again", "Keeping them apart left a wire that reaches fewer than two parts, so the wires must meet here."],
+  dot: ["info", "Joined: dot", "A junction dot is drawn on the crossing, so the wires are connected."],
+  arms: ["warn", "Left as drawn", "Not exactly four wires enter the box, so it isn't split."],
+};
+
+function CrossingCard(props) {
+  const c = () => props.c;
+  const s = () => CROSS[c().status] || CROSS.arms;
+  return (
+    <article class="probe">
+      <header class="probe-head">
+        <b>Crossing {props.i + 1}</b>
+        <Show when={c().confidence != null}><span class="muted small">YOLO {Math.round(c().confidence * 100)}%</span></Show>
+        <span class={`verdict ${s()[0]}`}>{s()[1]}</span>
+      </header>
+      <Pics pics={CROSS_PICS} images={c().images} result={props.result} name={`Crossing ${props.i + 1}`} />
+      <div class="probe-data">
+        <p class="small">{s()[2]}</p>
+        <Show when={c().status !== "dot"}>
+          <p class="muted small">{c().arms} wire{c().arms === 1 ? "" : "s"} enter the box.</p>
+        </Show>
+      </div>
+    </article>
   );
 }
 

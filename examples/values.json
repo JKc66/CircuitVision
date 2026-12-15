@@ -53,5 +53,13 @@
     {"at": [0.652, 0.509], "class": "resistor", "value": "50", "direction": null},
     {"at": [0.526, 0.333], "class": "resistor", "value": "100", "direction": null},
     {"at": [0.779, 0.698], "class": "resistor", "value": "400", "direction": null}
+  ],
+  "dc-crossing": [
+    {"at": [0.173, 0.528], "class": "voltage.dc", "value": "12", "direction": "top"},
+    {"at": [0.853, 0.528], "class": "voltage.dc", "value": "6", "direction": "top"},
+    {"at": [0.489, 0.314], "class": "resistor", "value": "6", "direction": null},
+    {"at": [0.33, 0.719], "class": "resistor", "value": "3", "direction": null},
+    {"at": [0.765, 0.201], "class": "resistor", "value": "2", "direction": null},
+    {"at": [0.33, 0.202], "class": "resistor", "value": "4", "direction": null}
   ]
 }

@@ -207,6 +207,34 @@ def build_ac_rlc_phasor():
     return path
 
 
+def build_dc_crossing():
+    """Two loops whose wires cross without a dot: they share only the ground wire."""
+    fig, ax = _setup_ax((-0.6, 11.0), (0.0, 6.0))
+    _dc_source(ax, (1.0, 0.6), (1.0, 5.0))
+    _label(ax, 0.1, 2.8, "12 V", ha="right")
+    _resistor(ax, (1.0, 5.0), (5.0, 5.0))
+    _label(ax, 3.0, 5.55, "4 Ω", va="bottom")
+    _resistor(ax, (5.0, 5.0), (5.0, 3.5), body_len=1.1)
+    _label(ax, 5.45, 4.25, "6 Ω", ha="left")
+    _wire(ax, (5.0, 3.5), (5.0, 0.6))  # crossed by the wire below, not joined
+    _dc_source(ax, (9.6, 0.6), (9.6, 5.0))
+    _label(ax, 10.45, 2.8, "6 V", ha="left")
+    _resistor(ax, (9.6, 5.0), (7.4, 5.0), body_len=1.2)
+    _label(ax, 8.5, 5.55, "2 Ω", va="bottom")
+    _wire(ax, (7.4, 5.0), (7.4, 2.4))
+    _wire(ax, (7.4, 2.4), (3.0, 2.4))
+    _resistor(ax, (3.0, 2.4), (3.0, 0.6), body_len=1.2)
+    _label(ax, 2.45, 1.5, "3 Ω", ha="right")
+    _wire(ax, (1.0, 0.6), (9.6, 0.6))
+    _dot(ax, (3.0, 0.6))
+    _dot(ax, (5.0, 0.6))
+
+    path = os.path.join(OUT_DIR, "dc-crossing.png")
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.25, facecolor="white")
+    plt.close(fig)
+    return path
+
+
 if __name__ == "__main__":
     os.makedirs(OUT_DIR, exist_ok=True)
     for fn in (build_dc_series_parallel, build_dc_superposition, build_ac_rlc_phasor):

@@ -215,7 +215,7 @@ export default function Home(props) {
           <h2>Or try an example</h2>
           <span class="muted">Pre-loaded circuits (~5s).</span>
         </div>
-        <Loading fallback={<div class="gallery" aria-busy="true"><Repeat count={8}>{() => <SkeletonCard />}</Repeat></div>}>
+        <Loading fallback={<div class="gallery" aria-busy="true"><Repeat count={9}>{() => <SkeletonCard />}</Repeat></div>}>
           <div class="gallery">
             <For each={examples() || []}>
               {(ex) => (

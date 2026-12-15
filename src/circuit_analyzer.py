@@ -11,7 +11,8 @@ from .utils import (
 )
 
 from .source_direction import is_sine, read_direction, upright
-from .direction_debug import direction_figure, source_row
+from .direction_debug import source_panels
+from .crossing_debug import crossing_panels
 
 # +++ SAM 2 Imports +++
 import torch
@@ -1336,15 +1337,21 @@ class CircuitAnalyzer():
         min_area = area_threshold * mask.shape[0] * mask.shape[1]
 
         crossings = []
+        # What happened at each crossover box, for the Pipeline tab.
+        self.crossing_report = report = []
         junctions = [((b['xmin'] + b['xmax']) / 2, (b['ymin'] + b['ymax']) / 2) for b in bboxes if b['class'] == 'junction']
         for b in bboxes:
             if b['class'] != 'crossover':
                 continue
+            box = tuple(int(b[k]) for k in ('xmin', 'ymin', 'xmax', 'ymax'))
             if any(b['xmin'] <= x <= b['xmax'] and b['ymin'] <= y <= b['ymax'] for x, y in junctions):
+                report.append({'box': box, 'arms': [], 'status': 'dot', 'confidence': b.get('confidence')})
                 continue  # a dot: the wires are joined
-            box, arms = self._crossing_arms(mask, b)
+            cut_box, arms = self._crossing_arms(mask, b)
+            report.append({'box': cut_box or box, 'arms': arms, 'confidence': b.get('confidence'),
+                           'status': 'apart' if len(arms) == 4 else 'arms'})
             if len(arms) == 4:
-                crossings.append((box, arms))
+                crossings.append((cut_box, arms))
 
         while True:
             cut = mask.copy()
@@ -1395,6 +1402,9 @@ class CircuitAnalyzer():
             if not wrong:
                 break
             crossings.remove(wrong[0])  # undo one at a time: it can repair the others
+            for r in report:
+                if r['status'] == 'apart' and r['arms'] is wrong[0][1]:
+                    r['status'] = 'joined'
 
         groups, touches = [], {}
         image = np.zeros((mask.shape[0], mask.shape[1], 3), dtype=np.uint8)
@@ -1501,6 +1511,12 @@ class CircuitAnalyzer():
             self.show_image(enhanced, 'Enhanced Processing Mask')
             
         contours, contour_image_viz, touches = self._get_wire_groups(enhanced, processing_bboxes_resized)
+        self.crossings_shown = []
+        try:
+            photo = cv2.resize(_image_for_context, (enhanced.shape[1], enhanced.shape[0])) if _image_for_context is not None else None
+            self.crossings_shown = crossing_panels(photo, enhanced, contour_image_viz, self.crossing_report)
+        except Exception as e:
+            print(f"Could not draw the crossings: {e}")
         if self.debug:
             self.show_image(contour_image_viz, 'Contours on Resized Processing Mask')
 
@@ -1872,10 +1888,11 @@ class CircuitAnalyzer():
         both readings are kept on the line as node ids, and set_direction picks the right
         one. `image_rgb` is the cropped image the netlist came from.
 
-        Returns an image of how each source was read, for the Nodes tab, or None.
+        Returns how each source was read, for the Pipeline tab: a list of dicts with the
+        part's name, the votes and its pictures (source_panels).
         """
         gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
-        rows = []
+        shown = []
         scale = gray.shape[0] / 600  # boxes and contacts are at height 600
         for line in netlist:
             nodes, contacts = [line.get('node_1'), line.get('node_2')], line.get('contacts') or {}
@@ -1897,16 +1914,19 @@ class CircuitAnalyzer():
                 print(f"Could not read the direction of {line.get('persistent_uid')}: {e}")
                 continue
             try:
-                name = f"{line.get('component_type')}{line.get('component_num')} · {line.get('class')}"
-                rows.append(source_row(image_rgb, symbol, box, first, second, name, nodes)[0])
+                pictures, data = source_panels(image_rgb, symbol, box, first, second, line.get('class'), nodes)
+                if not data['circle'] and line.get('component_type') == 'Q':
+                    raise LookupError("a transistor, not a source")  # only checked in case it was a sideways source
+                data['name'] = f"{line.get('component_type')}{line.get('component_num')}"
+                data['uid'] = line.get('persistent_uid')
+                data['pictures'] = pictures
+                shown.append(data)
+            except LookupError:
+                pass
             except Exception as e:
                 print(f"Could not draw the direction of {line.get('persistent_uid')}: {e}")
             self.set_direction(line)
-        try:
-            return direction_figure(rows)
-        except Exception as e:
-            print(f"Could not draw the source directions: {e}")
-            return None
+        return shown
 
     def set_direction(self, line, side=None):
         """

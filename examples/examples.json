@@ -6,5 +6,6 @@
   {"id": "ac-three-mesh", "file": "ac-three-mesh.jpg", "title": "Three-mesh AC circuit", "note": "Hand-drawn 50∠-45° V source with 50 Ω, 40 Ω, two inductors and two capacitors.", "credit": "CircuitVision team"},
   {"id": "dc-flipped-source", "file": "dc-flipped-source.jpg", "title": "Flipped source", "note": "10 V source with + at the bottom, 2 kΩ, 3 kΩ and a 4 mA source pointing up.", "credit": "AI-generated drawing"},
   {"id": "dc-sideways-source", "file": "dc-sideways-source.jpg", "title": "Sideways source", "note": "12 V source plus a 6 V source lying in the top wire, with 4 Ω, 6 Ω and 3 Ω.", "credit": "AI-generated drawing"},
-  {"id": "dc-wheatstone", "file": "dc-wheatstone.jpg", "title": "Wheatstone bridge", "note": "10 V source across a 100, 200, 300 and 400 Ω bridge with 50 Ω in the middle.", "credit": "AI-generated drawing"}
+  {"id": "dc-wheatstone", "file": "dc-wheatstone.jpg", "title": "Wheatstone bridge", "note": "10 V source across a 100, 200, 300 and 400 Ω bridge with 50 Ω in the middle.", "credit": "AI-generated drawing"},
+  {"id": "dc-crossing", "file": "dc-crossing.png", "title": "Crossing wires", "note": "Two loops, 12 V and 6 V, whose wires cross without a dot, with 4, 6, 2 and 3 Ω.", "credit": "CircuitVision team"}
 ]

@@ -201,7 +201,7 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 14px 0 8px; flex-wrap: wrap; }
 .section-head .muted { font-size: 0.78rem; }
-.gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ex-card { font: inherit; color: inherit; text-align: left; padding: 0; background: var(--panel); border: 1px solid var(--border); cursor: pointer; transition: border-color .2s, transform .14s ease, box-shadow .2s; display: flex; flex-direction: column; }
 .ex-card:not(:disabled):active { border-color: var(--primary); transform: scale(0.98); box-shadow: 0 4px 14px rgba(0, 255, 127, .18); }
 .ex-card:disabled { opacity: .6; cursor: wait; }
@@ -381,6 +381,41 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .sw.violet { background: #c878ff; }
 .sw.green { background: #00dc6e; }
 .figure figcaption { font-size: 0.75rem; color: var(--muted); margin-top: 6px; }
+.sw.cyan { background: #6bc7ff; }
+.sw.orange { background: #ffaa3c; }
+
+/* Pipeline: one card per source or crossing, its small pictures and what was read */
+.probe-list { display: grid; gap: 10px; }
+.probe { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(250px, 1fr); gap: 10px 18px; align-items: start; background: var(--panel); border: 1px solid var(--border); padding: 10px 12px 12px; }
+.probe-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 0.85rem; }
+.probe-head b { font-size: 0.9rem; }
+.verdict { margin-left: auto; font-size: 0.72rem; padding: 2px 8px; border: 1px solid currentColor; }
+.verdict.ok, .readings b.ok { color: var(--primary); }
+.verdict.warn, .readings b.warn { color: var(--warn); }
+.verdict.info, .readings b.info { color: var(--info); }
+.verdict.bad { color: var(--error); }
+.probe-pics { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; }
+.probe-pics .figure figcaption { font-size: 0.68rem; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.probe-pics .limg.ready { background: #0c0c0c; }
+.probe-data { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.probe-data p { margin: 0; line-height: 1.5; }
+.probe-data .note { margin: 0; }
+.wires { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-2); }
+.wires .sw, .vote-key .sw { margin-right: 5px; }
+.votes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.76rem; }
+.vote { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) 4.6em; gap: 8px; align-items: center; }
+.vote-label { color: var(--text-2); }
+.vote-track { position: relative; display: flex; height: 8px; background: var(--track); }
+.vote-top { background: #6bc7ff; }
+.vote-bottom { background: #ffaa3c; }
+.vote-need { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .55; }
+.vote-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.vote-key { margin: -2px 0 0 !important; font-size: 0.7rem; }
+.vote-key .sw:not(:first-child) { margin-left: 8px; }
+.readings { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 4px; }
+.readings li { display: flex; justify-content: space-between; gap: 10px; }
+.readings li span { color: var(--muted); }
+.readings li.dim { opacity: .45; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .table th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--border); padding: 6px 8px; }
 .table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -468,6 +503,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 @media (max-width: 820px) {
   .home-top { grid-template-columns: 1fr; gap: 14px; }
   .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gallery > :last-child:nth-child(odd) { grid-column: span 2; }
   .limits-grid { grid-template-columns: 1fr; gap: 8px; }
   .limit { padding: 0 14px; }
   .limit summary { cursor: pointer; }
@@ -477,6 +513,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .limit ul { padding-bottom: 14px; }
   .sim-out { scroll-margin-top: 8px; }
   .stage-card { grid-template-columns: 1fr; gap: 12px; }
+  .probe { grid-template-columns: 1fr; }
   .how-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .wait-main, .wait-extra, .sim-grid { grid-template-columns: 1fr; }
   .cjs-frame { height: 540px; }

@@ -243,3 +243,12 @@ Details, test results and a before/after figure are in [docs/FIXES.md](docs/FIXE
 *   **Homepage:** shorter "What it can read" lists, with a link to [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 *   **README figures:** the four Excalidraw phase figures (3 to 13 MB each) are replaced by figures drawn from a real run by `tools/figures/make_phase_figures.py` (about 60 KB each, dark and light).
 *   **Cache:** `PIPELINE_VERSION` is now 6.
+
+## VII. Crossings and source directions drawn by the page (December 15, 2026)
+
+*   **Source directions:** the debug view is no longer one picture with text drawn by PIL. `src/direction_debug.py` returns four small pictures per source and its votes as data, and the page draws one card per source in its own font and theme: the votes as bars with the 9 needed marked, both readings, and after the values are read whether the pixels or the vision model set the direction (`final.sources`). A transistor is only checked in case it is a sideways source, so it is left out when no circle is found.
+*   **Crossing wires in the Pipeline tab:** `_get_wire_groups` records what it did at each crossover box (kept apart, joined by a dot, joined again, or not four wires), and `src/crossing_debug.py` draws the drawing, the wires entering the box and the nodes after. The stage only shows when YOLO found a crossing.
+*   **New example:** *Crossing wires*, two loops whose wires cross without a dot, drawn by `tools/generate_examples.py`, with checked values in `examples/values.json`.
+*   **README:** a "What's new in December 2026" section, crossing wires and source direction as their own parts of phase 2, with screenshots of the app; the phase 2 figure has a crossing panel.
+*   **Cache:** `PIPELINE_VERSION` is now 7.
+
