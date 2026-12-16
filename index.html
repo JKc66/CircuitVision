@@ -59,13 +59,22 @@ header.top .wrap { display: flex; align-items: center; gap: 24px; height: 60px; 
 nav { margin-left: auto; display: flex; align-items: center; gap: 22px; }
 nav a { color: var(--text-2); text-decoration: none; font-size: 14px; }
 nav a:hover { color: var(--primary); }
-.star { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); height: 36px; padding: 0 12px; color: var(--text) !important; }
+.star { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); height: 36px; padding: 0 12px; color: var(--text) !important; flex-shrink: 0; white-space: nowrap; }
 .star:hover { border-color: var(--primary); }
 .star .stars { border-left: 1px solid var(--border); padding-left: 8px; font-weight: 600; }
 .star .stars::before { content: "★ "; color: var(--primary); }
 .theme { background: none; border: 1px solid var(--border); color: var(--text); width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer; }
 .theme:hover { border-color: var(--primary); color: var(--primary); }
-@media (max-width: 760px) { nav a.sec { display: none; } }
+@media (max-width: 760px) {
+  nav a.sec { display: none; }
+  header.top .wrap { gap: 12px; }
+  nav { gap: 8px; }
+  .star { gap: 6px; padding: 0 10px; }
+  .star .stars { padding-left: 7px; }
+}
+/* small phones: icon and count only, the label stays for screen readers */
+@media (max-width: 380px) { .star > span { display: none; } }
+@media (max-width: 340px) { header.top .wrap { padding: 0 14px; } .brand { gap: 8px; font-size: 15px; } }
 
 /* hero */
 .hero { padding: 72px 0 40px; }
