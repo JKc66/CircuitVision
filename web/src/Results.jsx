@@ -3,6 +3,7 @@ import * as api from "./api";
 import * as byok from "./byok";
 import LoadingImage from "./LoadingImage";
 import ValueReader from "./ValueReader";
+import { OpenRouterBar } from "./OpenRouterKey";
 import { buildCircuitJsXml, buildSpiceFile } from "./circuitjs";
 
 const TABS = [
@@ -605,79 +606,6 @@ function CodeBlock(props) {
       </div>
       <pre>{props.text || "(empty)"}</pre>
     </div>
-  );
-}
-
-function OpenRouterBar(props) {
-  const [showKey, setShowKey] = createSignal(false);
-  const [defaultModel, setDefaultModel] = createSignal("google/gemini-3.8-flash");
-  onSettled(() => {
-    byok.loadPromptConfig().then((cfg) => {
-      if (cfg?.default_model) setDefaultModel(cfg.default_model);
-    }).catch(() => {});
-  });
-
-  return (
-    <section class="card byok" aria-label="OpenRouter API key">
-      <div class="byok-head">
-        <div class="byok-title">
-          <h3>OpenRouter key</h3>
-          <span class={["chip", { "byok-on": byok.hasOpenrouterKey() }]}>
-            {byok.hasOpenrouterKey() ? "Using your key" : "Demo quota"}
-          </span>
-        </div>
-        <Show when={byok.hasOpenrouterKey() || byok.openrouterModel()}>
-          <button type="button" class="link small" onClick={byok.clearOpenrouterConfig}>Clear</button>
-        </Show>
-      </div>
-      <div class="byok-fields">
-        <label class="byok-field">
-          <span>API key</span>
-          <div class="byok-secret">
-            <input
-              type={showKey() ? "text" : "password"}
-              placeholder="sk-or-v1-..."
-              autocomplete="off"
-              spellcheck={false}
-              value={byok.openrouterKey()}
-              onInput={(e) => byok.setOpenrouterKey(e.currentTarget.value)}
-            />
-            <button
-              type="button"
-              class="btn secondary small"
-              onClick={() => setShowKey((v) => !v)}
-              aria-label={showKey() ? "Hide API key" : "Show API key"}
-            >
-              {showKey() ? "Hide" : "Show"}
-            </button>
-          </div>
-        </label>
-        <label class="byok-field">
-          <span>Model (optional)</span>
-          <input
-            type="text"
-            placeholder={defaultModel()}
-            autocomplete="off"
-            spellcheck={false}
-            value={byok.openrouterModel()}
-            onInput={(e) => byok.setOpenrouterModel(e.currentTarget.value)}
-          />
-        </label>
-        <Show when={props.showRerun}>
-          <button
-            type="button"
-            class="btn secondary small byok-rerun"
-            disabled={!byok.hasOpenrouterKey() || props.loading}
-            onClick={props.onRerun}
-          >
-            {props.loading ? "Reading…" : "Re-read with my key"}
-          </button>
-        </Show>
-      </div>
-      <p class="muted small byok-note">
-        Stored only in this browser and sent straight to OpenRouter — never to this server. Handy for running multiple experiments or bypassing demo limits.
-      </p>
-    </section>
   );
 }
 

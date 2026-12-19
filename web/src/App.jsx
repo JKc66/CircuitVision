@@ -1,10 +1,12 @@
 import { createSignal, onSettled, Show, Switch, Match } from "solid-js";
 import * as api from "./api";
+import * as byok from "./byok";
 import Home from "./Home";
 import WaitScreen from "./WaitScreen";
 import Results from "./Results";
 import Footer from "./Footer";
 import ThemeToggle from "./ThemeToggle";
+import { KeyIcon, OpenRouterModal } from "./OpenRouterKey";
 
 const SYNTHETIC_STAGES = [
   { key: "detect", label: "Finding components", sec: 0.55 },
@@ -23,6 +25,7 @@ export default function App() {
   const [result, setResult] = createSignal(null);
   const [error, setError] = createSignal(null);
   const [busy, setBusy] = createSignal(false);
+  const [keyOpen, setKeyOpen] = createSignal(false);
   let pollTimer = null;
   let syntheticRun = 0;
   let objectUrl = null;
@@ -200,6 +203,17 @@ export default function App() {
           <a class="nav-wide" href="https://jawadk.me/CircuitVision/" target="_blank" rel="noopener">How it works</a>
           <a class="nav-wide" href="https://jawadk.me/work/circuitvision/" target="_blank" rel="noopener">Case study</a>
           <a href="https://github.com/JKc66/CircuitVision" target="_blank" rel="noopener">GitHub</a>
+          <button
+            type="button"
+            class={["key-toggle", { active: byok.hasOpenrouterKey() }]}
+            onClick={() => setKeyOpen(true)}
+            aria-label={byok.hasOpenrouterKey() ? "OpenRouter API key (active)" : "Set OpenRouter API key"}
+            title={byok.hasOpenrouterKey() ? "Using your OpenRouter key" : "Use your own OpenRouter key"}
+          >
+            <KeyIcon />
+            <span class="key-label">{byok.hasOpenrouterKey() ? "Key on" : "API key"}</span>
+            <Show when={byok.hasOpenrouterKey()}><i class="key-dot" aria-hidden="true" /></Show>
+          </button>
           <ThemeToggle />
         </nav>
       </header>
@@ -226,6 +240,9 @@ export default function App() {
       </main>
 
       <Footer />
+      <Show when={keyOpen()}>
+        <OpenRouterModal onClose={() => setKeyOpen(false)} />
+      </Show>
     </div>
   );
 }

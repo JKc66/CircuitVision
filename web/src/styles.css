@@ -106,6 +106,10 @@ main { flex: 1; }
 .topbar nav { display: flex; align-items: center; gap: 14px; }
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; background: none; border: 1px solid var(--border); color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s, transform .1s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .theme-toggle:active { color: var(--primary); border-color: var(--primary); transform: scale(0.94); }
+.key-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 10px; background: none; border: 1px solid var(--border); color: var(--muted); font: inherit; font-size: 0.78rem; cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s, transform .1s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.key-toggle.active { color: var(--primary); border-color: var(--primary); }
+.key-toggle:active { color: var(--primary); border-color: var(--primary); transform: scale(0.94); }
+.key-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
 
 .footer { margin-top: 28px; border-top: 1px solid var(--border); padding: 18px 0 14px; font-size: 0.8rem; color: var(--muted); }
 .footer a { color: var(--link-2); text-decoration: none; transition: color .15s; }
@@ -484,6 +488,8 @@ details.card[open] summary { margin-bottom: 12px; color: var(--text); }
 .byok-secret input { flex: 1; }
 .byok-rerun { align-self: flex-end; min-height: 34px; }
 .byok-note { margin: 10px 0 0; font-size: 0.76rem; line-height: 1.45; }
+.byok-modal { max-width: 560px; }
+.byok-modal-foot { margin-top: 14px; }
 .cjs-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 0; margin-bottom: 12px; }
 .cjs-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cjs-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -503,7 +509,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* Hover-only feedback so touch taps never leave sticky hover states on mobile. */
 @media (hover: hover) and (pointer: fine) {
-  .theme-toggle:hover { color: var(--primary); border-color: var(--border-2); }
+  .theme-toggle:hover, .key-toggle:hover { color: var(--primary); border-color: var(--border-2); }
   .topbar nav a:hover, .footer a:hover, .foot-team .person-links a:hover, .cam-head .link:hover { color: var(--primary); }
   .btn.primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--primary-dark); border-color: var(--primary-dark); box-shadow: 0 2px 10px rgba(0, 255, 127, .25); }
   .btn.secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--btn2-hover); border-color: var(--btn2-hover-border); }
@@ -607,4 +613,9 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .foot-col li a { padding: 8px 0; }
 }
 .btn.spaced { margin-top: 14px; }
-@media (max-width: 560px) { .topbar nav .nav-wide { display: none; } }
+@media (max-width: 560px) {
+  .topbar nav .nav-wide { display: none; }
+  .key-toggle { width: 34px; padding: 0; }
+  .key-label { display: none; }
+  .key-dot { position: absolute; top: 5px; right: 5px; }
+}
