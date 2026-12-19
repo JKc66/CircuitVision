@@ -48,10 +48,14 @@ def _env_int(name, default):
         return default
 
 MAX_UPLOAD_BYTES = _env_int("CV_MAX_UPLOAD_MB", 8) * 1024 * 1024
+MAX_IMAGE_PIXELS = _env_int("CV_MAX_IMAGE_PIXELS", 25_000_000)
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 QUEUE_MAX = _env_int("CV_QUEUE_MAX", 6)
+IP_UPLOAD_PER_HOUR = _env_int("CV_IP_UPLOAD_PER_HOUR", 30)
 IP_ANALYZE_PER_HOUR = _env_int("CV_IP_ANALYZE_PER_HOUR", 8)
 IP_NETLIST_PER_HOUR = _env_int("CV_IP_NETLIST_PER_HOUR", 8)
 IP_SIM_PER_HOUR = _env_int("CV_IP_SIM_PER_HOUR", 60)
+GLOBAL_SIM_PER_HOUR = _env_int("CV_GLOBAL_SIM_PER_HOUR", 300)
 GLOBAL_ANALYZE_PER_HOUR = _env_int("CV_GLOBAL_ANALYZE_PER_HOUR", 60)
 GLOBAL_LLM_PER_DAY = _env_int("CV_GLOBAL_LLM_PER_DAY", 150)
 # Header that holds the visitor's IP. Behind Cloudflare use cf-connecting-ip;
@@ -65,22 +69,35 @@ IMG_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 
 # --- rate limiting -----------------------------------------------------------
 class Limiter:
-    """Sliding-window counters kept in memory."""
+    """Sliding-window counters kept in memory, with periodic cleanup of expired keys."""
 
     def __init__(self):
         self._hits = {}
+        self._expires = {}
+        self._last_sweep = time.time()
         self._lock = threading.Lock()
+
+    def _sweep(self, now):
+        if now - self._last_sweep < 300 and len(self._hits) < 512:
+            return
+        self._last_sweep = now
+        stale = [k for k, exp in self._expires.items() if exp <= now]
+        for k in stale:
+            self._hits.pop(k, None)
+            self._expires.pop(k, None)
 
     def check(self, key, limit, window):
         """Returns seconds to wait if over the limit, else records a hit and returns 0."""
         now = time.time()
         with self._lock:
+            self._sweep(now)
             q = self._hits.setdefault(key, deque())
             while q and q[0] <= now - window:
                 q.popleft()
             if len(q) >= limit:
                 return int(q[0] + window - now) + 1
             q.append(now)
+            self._expires[key] = max(self._expires.get(key, 0), now + window)
             return 0
 
     def undo(self, key):
@@ -88,6 +105,9 @@ class Limiter:
             q = self._hits.get(key)
             if q:
                 q.pop()
+                if not q:
+                    self._hits.pop(key, None)
+                    self._expires.pop(key, None)
 
 limiter = Limiter()
 
@@ -262,7 +282,8 @@ def fill_example(h):
     ex = next((e for e in EXAMPLES if e["hash"] == h), None)
     if ex is None or not ex.get("values") or not cache.has(h):
         return None
-    with final_locks.setdefault(h, threading.Lock()):
+    lock = _acquire_final_lock(h)
+    try:
         done = cache.summary(h).get("final")
         if done:
             return done
@@ -278,6 +299,8 @@ def fill_example(h):
         except Exception:
             log.exception("Could not fill in example %s", ex["id"])
             return None
+    finally:
+        _release_final_lock(h, lock)
 
 
 def warm_examples():
@@ -291,6 +314,30 @@ def warm_examples():
 
 
 final_locks = {}
+final_lock_refs = {}
+final_locks_guard = threading.Lock()
+
+
+def _acquire_final_lock(h):
+    with final_locks_guard:
+        lock = final_locks.get(h)
+        if lock is None:
+            lock = threading.Lock()
+            final_locks[h] = lock
+        final_lock_refs[h] = final_lock_refs.get(h, 0) + 1
+    lock.acquire()
+    return lock
+
+
+def _release_final_lock(h, lock):
+    lock.release()
+    with final_locks_guard:
+        refs = final_lock_refs.get(h, 1) - 1
+        if refs <= 0:
+            final_lock_refs.pop(h, None)
+            final_locks.pop(h, None)
+        else:
+            final_lock_refs[h] = refs
 
 # --- app ---------------------------------------------------------------------
 app = FastAPI(title="CircuitVision", docs_url=None, redoc_url=None, openapi_url=None)
@@ -453,15 +500,12 @@ async def analyze(request: Request, file: UploadFile | None = File(None), exampl
 
     if file is None:
         raise HTTPException(400, "Send an image or pick an example.")
+    limit_or_429(f"up:{ip}", IP_UPLOAD_PER_HOUR, 3600, "uploads from you")
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, f"That image is over {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
     if len(data) < 100:
         raise HTTPException(400, "That file is empty.")
-    try:
-        pipeline.decode_image(data)  # reject anything that isn't an image
-    except Exception:
-        raise HTTPException(415, "That file doesn't look like an image (try JPG or PNG).")
 
     h = image_hash(data)
     if cache.has(h):
@@ -470,6 +514,11 @@ async def analyze(request: Request, file: UploadFile | None = File(None), exampl
         existing = jobs_by_hash.get(h)
     if existing:
         return {"cached": False, "job": job_payload(existing)}
+
+    try:
+        pipeline.decode_image(data)  # reject anything that isn't an image
+    except Exception:
+        raise HTTPException(415, "That file doesn't look like an image (try JPG or PNG).")
 
     if job_queue.qsize() >= QUEUE_MAX:
         raise HTTPException(503, "The demo is busy right now. Try again in a minute, or open an example.")
@@ -527,8 +576,8 @@ def final_netlist(h: str, request: Request):
     known = fill_example(h)
     if known:
         return known
-    lock = final_locks.setdefault(h, threading.Lock())
-    with lock:  # two clicks on the same image make one model call
+    lock = _acquire_final_lock(h)
+    try:  # two clicks on the same image make one model call
         s = cache.summary(h)
         if s.get("final"):
             return s["final"]
@@ -548,6 +597,8 @@ def final_netlist(h: str, request: Request):
         if final.get("vlm_output"):  # a failed read isn't kept, so it can be tried again
             cache.save_final(h, final, new_state)
         return final
+    finally:
+        _release_final_lock(h, lock)
 
 
 class SimRequest(BaseModel):
@@ -557,6 +608,7 @@ class SimRequest(BaseModel):
 
 
 sim_cache = OrderedDict()
+sim_cache_lock = threading.Lock()
 
 
 @app.post("/api/results/{h}/simulate")
@@ -568,9 +620,17 @@ def simulate(h: str, body: SimRequest, request: Request):
         raise HTTPException(404, "Analyse the image first.")
     freq = min(max(float(body.frequency), 0.01), 1e9)
     key = hashlib.sha256(f"{h}|{body.netlist}|{freq}".encode()).hexdigest()
-    if key in sim_cache:
-        return sim_cache[key]
-    limit_or_429(f"sim:{client_ip(request)}", IP_SIM_PER_HOUR, 3600, "simulations from you")
+    with sim_cache_lock:
+        if key in sim_cache:
+            sim_cache.move_to_end(key)
+            return sim_cache[key]
+    ip = client_ip(request)
+    limit_or_429(f"sim:{ip}", IP_SIM_PER_HOUR, 3600, "simulations from you")
+    try:
+        limit_or_429("sim:global", GLOBAL_SIM_PER_HOUR, 3600, "simulations on the demo")
+    except HTTPException:
+        limiter.undo(f"sim:{ip}")
+        raise
     try:
         out = pipeline.run_simulation(state, body.netlist, freq, body.edited)
     except ValueError as e:
@@ -578,9 +638,11 @@ def simulate(h: str, body: SimRequest, request: Request):
     if out.get("plot"):
         import base64
         out["plot"] = "data:image/png;base64," + base64.b64encode(out["plot"]).decode()
-    sim_cache[key] = out
-    while len(sim_cache) > 200:
-        sim_cache.popitem(last=False)
+    with sim_cache_lock:
+        sim_cache[key] = out
+        sim_cache.move_to_end(key)
+        while len(sim_cache) > 200:
+            sim_cache.popitem(last=False)
     return out
 
 
