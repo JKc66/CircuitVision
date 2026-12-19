@@ -310,6 +310,7 @@ def run_analysis(image_rgb: np.ndarray, on_stage=None):
         "timings": {k: round(v, 2) for k, v in timings.items()},
         "stats": stats,
         "components": components,
+        "layout": netlist_layout(active_results.get("netlist")),
         "node_count": len(active_results.get("nodes") or []),
         "netlist_valueless": active_results.get("valueless_netlist_text"),
         "netlist_no_direction": active_results.get("valueless_netlist_text_no_llama_dir"),
@@ -400,6 +401,32 @@ def direction_sources(netlist: list) -> list:
     return out
 
 
+def netlist_layout(netlist: list) -> list:
+    """Compact component boxes and terminal contacts for geometry-preserving CircuitJS1 layout."""
+    out = []
+    for line in netlist or []:
+        kind = line.get("component_type")
+        num = line.get("component_num")
+        if not kind or num is None:
+            continue
+        contacts_raw = line.get("contacts") or {}
+        contacts = {}
+        for k, pt in contacts_raw.items():
+            if isinstance(pt, (list, tuple)) and len(pt) == 2:
+                contacts[str(k)] = [int(round(float(pt[0]))), int(round(float(pt[1])))]
+        entry = {
+            "name": f"{kind}{num}",
+            "type": str(kind).upper(),
+            "nodes": [str(line.get("node_1")), str(line.get("node_2"))],
+            "box": [int(round(float(line.get(k, 0)))) for k in ("xmin", "ymin", "xmax", "ymax")],
+            "contacts": contacts,
+        }
+        if line.get("persistent_uid"):
+            entry["uid"] = line["persistent_uid"]
+        out.append(plain(entry))
+    return out
+
+
 def run_final_netlist(state: dict, labels: list | None = None):
     """Asks the vision model for component values, unless `labels` already has them."""
     analyzer = load_analyzer()
@@ -423,6 +450,7 @@ def run_final_netlist(state: dict, labels: list | None = None):
     final = {
         "netlist_text": results.get("netlist_text"),
         "sources": direction_sources(results.get("netlist") or []),
+        "layout": netlist_layout(results.get("netlist")),
         "vlm_output": jsonable(results.get("vlm_stage2_output")),
         "seconds": round(time.time() - t0, 2),
         "messages": messages,

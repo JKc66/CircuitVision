@@ -1,4 +1,5 @@
 import LZString from "lz-string";
+import { layoutCircuitFromGeometry } from "./geometryLayout.js";
 
 const SUPPORTED_TYPES = new Set(["R", "C", "L", "V", "I", "D"]);
 
@@ -493,7 +494,7 @@ function layoutCircuit(elements) {
     }
   }
 
-  return { xmlLines, placedElements };
+  return { xmlLines, placedElements, layoutMode: "auto" };
 }
 
 function buildScopeLines(placedElements, maxSourceV) {
@@ -565,7 +566,7 @@ function buildAdjustableLines(placedElements) {
   return lines;
 }
 
-export function buildCircuitJsXml(text, { freqHz = 60 } = {}) {
+export function buildCircuitJsXml(text, { freqHz = 60, layout = null } = {}) {
   const freq = Number.isFinite(Number(freqHz)) && Number(freqHz) > 0 ? Number(freqHz) : 60;
   const parsed = parseNetlist(text, freq);
   if (parsed.errors.length > 0) {
@@ -576,6 +577,7 @@ export function buildCircuitJsXml(text, { freqHz = 60 } = {}) {
       embedUrl: "",
       elementCount: 0,
       mode: parsed.mode,
+      layoutMode: "auto",
       warnings: parsed.warnings,
       errors: parsed.errors,
     };
@@ -590,7 +592,8 @@ export function buildCircuitJsXml(text, { freqHz = 60 } = {}) {
   const timeStep =
     parsed.mode === "ac" ? Math.min(5e-6, Number((1 / (freq * 200)).toPrecision(2))) : 5e-6;
 
-  const { xmlLines, placedElements } = layoutCircuit(parsed.elements);
+  const { xmlLines, placedElements, layoutMode } =
+    layoutCircuitFromGeometry(parsed.elements, layout, elementToXml) || layoutCircuit(parsed.elements);
   const scopeLines = buildScopeLines(placedElements, maxSourceV);
   const adjLines = buildAdjustableLines(placedElements);
 
@@ -611,6 +614,7 @@ export function buildCircuitJsXml(text, { freqHz = 60 } = {}) {
     embedUrl: url,
     elementCount: parsed.elements.length,
     mode: parsed.mode,
+    layoutMode,
     warnings: parsed.warnings,
     errors: parsed.errors,
   };

@@ -722,7 +722,12 @@ function SimTab(props) {
   let outRef;
   const mode = () => detectMode(props.text);
   const hasNone = () => /\bNone\b/.test(props.text);
-  const cjs = createMemo(() => buildCircuitJsXml(props.text, { freqHz: Number(props.freq) || 60 }));
+  const cjs = createMemo(() =>
+    buildCircuitJsXml(props.text, {
+      freqHz: Number(props.freq) || 60,
+      layout: props.final?.layout || props.result?.layout || null,
+    })
+  );
   const spice = createMemo(() =>
     buildSpiceFile(props.text, {
       title: props.result.label || "circuitvision",
@@ -830,7 +835,12 @@ function CircuitJsTab(props) {
     setFrameReady(false);
     setReloadCount((n) => n + 1);
   };
-  const cjs = createMemo(() => buildCircuitJsXml(props.text, { freqHz: Number(props.freq) || 60 }));
+  const cjs = createMemo(() =>
+    buildCircuitJsXml(props.text, {
+      freqHz: Number(props.freq) || 60,
+      layout: props.final?.layout || props.result?.layout || null,
+    })
+  );
   const spice = createMemo(() =>
     buildSpiceFile(props.text, {
       title: props.result.label || "circuitvision",

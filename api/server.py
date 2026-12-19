@@ -422,11 +422,50 @@ def image_size(path):
         return None
 
 
+layout_cache = OrderedDict()
+layout_cache_lock = threading.Lock()
+
+
+def _backfill_layout(h, s):
+    """Populates layout from state.pkl for cached runs saved before layout metadata existed."""
+    needs_summary = "layout" not in s
+    final = s.get("final")
+    needs_final = isinstance(final, dict) and "layout" not in final
+    if not needs_summary and not needs_final:
+        return s
+    cache_key = (h, bool(final))
+    with layout_cache_lock:
+        hit = layout_cache.get(cache_key)
+        if hit is not None:
+            layout_cache.move_to_end(cache_key)
+            base_layout, final_layout = hit
+        else:
+            base_layout = None
+            final_layout = None
+            try:
+                st = cache.state(h)
+                if st and hasattr(pipeline, "netlist_layout"):
+                    base_layout = pipeline.netlist_layout(st.get("netlist"))
+                    if st.get("final_netlist"):
+                        final_layout = pipeline.netlist_layout(st.get("final_netlist"))
+            except Exception:
+                log.exception("Could not backfill layout for %s", h)
+            layout_cache[cache_key] = (base_layout, final_layout)
+            while len(layout_cache) > 64:
+                layout_cache.popitem(last=False)
+    if needs_summary and base_layout:
+        s["layout"] = base_layout
+    if needs_final and final_layout:
+        s["final"] = dict(final, layout=final_layout)
+    return s
+
+
 def result_payload(h):
     s = cache.summary(h)
     if s is None:
         return None
     s = dict(s)
+    s = _backfill_layout(h, s)
     s["hash"] = h
     names = s.get("images", [])
     s["image_urls"] = {k: f"/api/results/{h}/img/{k}.{'webp' if k in WEBP_IMAGES else 'png'}" for k in names}
@@ -582,10 +621,10 @@ def final_netlist(h: str, request: Request):
     if s is None:
         raise HTTPException(404, "Analyse the image first.")
     if s.get("final"):
-        return s["final"]
+        return _backfill_layout(h, dict(s))["final"]
     known = fill_example(h)
     if known:
-        return known
+        return _backfill_layout(h, {"final": known})["final"]
     lock = _acquire_final_lock(h)
     try:  # two clicks on the same image make one model call
         s = cache.summary(h)
