@@ -19,7 +19,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Before anything reads the environment. Variables that are already set win.
@@ -65,6 +65,8 @@ IP_HEADERS = [h.strip().lower() for h in
 
 HASH_RE = re.compile(r"^[a-f0-9]{64}$")
 IMG_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+LABEL_CLASS_RE = re.compile(r"^[a-z0-9._]{1,40}$")
+LABEL_DIRS = {"top", "bottom", "left", "right"}
 
 
 # --- rate limiting -----------------------------------------------------------
@@ -466,6 +468,14 @@ def health():
     return {"models": pipeline.analyzer_status(), "queue": job_queue.qsize(), "mock": MOCK}
 
 
+@app.get("/api/prompt")
+def value_prompt():
+    """Returns the value-reader prompt and default OpenRouter model for BYOK browser calls."""
+    from src.utils import PROMPT, VALUE_MODEL
+    default_model = VALUE_MODEL if ":" not in VALUE_MODEL else "google/gemini-3.8-flash"
+    return {"prompt": PROMPT, "default_model": default_model}
+
+
 @app.get("/api/examples")
 def examples():
     return [{"id": e["id"], "title": e["title"], "note": e.get("note", ""),
@@ -599,6 +609,74 @@ def final_netlist(h: str, request: Request):
         return final
     finally:
         _release_final_lock(h, lock)
+
+
+class LabelItem(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    id: str | int
+    component_class: str = Field(alias="class")
+    value: str | int | float | None = None
+    direction: str | None = None
+
+
+class ApplyLabelsRequest(BaseModel):
+    labels: list[LabelItem]
+
+
+def _normalize_labels(items: list[LabelItem]) -> list[dict]:
+    if len(items) > 100:
+        raise HTTPException(400, "Too many labels (max 100).")
+    out = []
+    for item in items:
+        cid = str(item.id).strip()
+        if not cid.isdigit() or len(cid) > 6:
+            raise HTTPException(400, f"Invalid component id: {cid[:16]}")
+        cls = item.component_class.strip().lower()
+        if not LABEL_CLASS_RE.match(cls):
+            raise HTTPException(400, f"Invalid component class: {cls[:40]}")
+        val = None
+        if item.value is not None:
+            s = str(item.value).strip()
+            if s.lower() not in ("", "null", "none"):
+                if len(s) > 64 or any(ord(ch) < 32 for ch in s):
+                    raise HTTPException(400, f"Invalid value for component {cid}.")
+                val = s
+        direction = None
+        if item.direction is not None:
+            d = str(item.direction).strip().lower()
+            if d and d not in ("null", "none"):
+                if d not in LABEL_DIRS:
+                    direction = None
+                else:
+                    direction = d
+        out.append({"id": cid, "class": cls, "value": val, "direction": direction})
+    return out
+
+
+@app.post("/api/results/{h}/apply-labels")
+def apply_labels(h: str, body: ApplyLabelsRequest, request: Request):
+    """Merges client-read (BYOK) component labels into the netlist without modifying the shared cache."""
+    if not HASH_RE.match(h):
+        raise HTTPException(404)
+    state = cache.state(h)
+    if state is None:
+        raise HTTPException(404, "Analyse the image first.")
+    labels = _normalize_labels(body.labels)
+    ip = client_ip(request)
+    limit_or_429(f"sim:{ip}", IP_SIM_PER_HOUR, 3600, "netlist updates from you")
+    try:
+        limit_or_429("sim:global", GLOBAL_SIM_PER_HOUR, 3600, "netlist updates on the demo")
+    except HTTPException:
+        limiter.undo(f"sim:{ip}")
+        raise
+    try:
+        final, _ = pipeline.run_final_netlist(state, labels=labels)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception:
+        log.exception("Applying BYOK labels failed")
+        raise HTTPException(500, "Could not apply those labels to the netlist.")
+    return final
 
 
 class SimRequest(BaseModel):

@@ -1,5 +1,6 @@
 import { createSignal, createMemo, onSettled, For, Show, Switch, Match } from "solid-js";
 import * as api from "./api";
+import * as byok from "./byok";
 import LoadingImage from "./LoadingImage";
 import ValueReader from "./ValueReader";
 import { buildCircuitJsXml, buildSpiceFile } from "./circuitjs";
@@ -207,7 +208,7 @@ export default function Results(props) {
             <NetlistTab
               result={r()}
               final={final()}
-              setFinal={setFinal}
+              setFinal={(next) => { setFinal(next); setUserEdited(false); }}
               text={netlistText()}
               freq={freq()}
               goSim={() => setTab("sim")}
@@ -607,10 +608,84 @@ function CodeBlock(props) {
   );
 }
 
+function OpenRouterBar(props) {
+  const [showKey, setShowKey] = createSignal(false);
+  const [defaultModel, setDefaultModel] = createSignal("google/gemini-3.8-flash");
+  onSettled(() => {
+    byok.loadPromptConfig().then((cfg) => {
+      if (cfg?.default_model) setDefaultModel(cfg.default_model);
+    }).catch(() => {});
+  });
+
+  return (
+    <section class="card byok" aria-label="OpenRouter API key">
+      <div class="byok-head">
+        <div class="byok-title">
+          <h3>OpenRouter key</h3>
+          <span class={["chip", { "byok-on": byok.hasOpenrouterKey() }]}>
+            {byok.hasOpenrouterKey() ? "Using your key" : "Demo quota"}
+          </span>
+        </div>
+        <Show when={byok.hasOpenrouterKey() || byok.openrouterModel()}>
+          <button type="button" class="link small" onClick={byok.clearOpenrouterConfig}>Clear</button>
+        </Show>
+      </div>
+      <div class="byok-fields">
+        <label class="byok-field">
+          <span>API key</span>
+          <div class="byok-secret">
+            <input
+              type={showKey() ? "text" : "password"}
+              placeholder="sk-or-v1-..."
+              autocomplete="off"
+              spellcheck={false}
+              value={byok.openrouterKey()}
+              onInput={(e) => byok.setOpenrouterKey(e.currentTarget.value)}
+            />
+            <button
+              type="button"
+              class="btn secondary small"
+              onClick={() => setShowKey((v) => !v)}
+              aria-label={showKey() ? "Hide API key" : "Show API key"}
+            >
+              {showKey() ? "Hide" : "Show"}
+            </button>
+          </div>
+        </label>
+        <label class="byok-field">
+          <span>Model (optional)</span>
+          <input
+            type="text"
+            placeholder={defaultModel()}
+            autocomplete="off"
+            spellcheck={false}
+            value={byok.openrouterModel()}
+            onInput={(e) => byok.setOpenrouterModel(e.currentTarget.value)}
+          />
+        </label>
+        <Show when={props.showRerun}>
+          <button
+            type="button"
+            class="btn secondary small byok-rerun"
+            disabled={!byok.hasOpenrouterKey() || props.loading}
+            onClick={props.onRerun}
+          >
+            {props.loading ? "Reading…" : "Re-read with my key"}
+          </button>
+        </Show>
+      </div>
+      <p class="muted small byok-note">
+        Stored only in this browser and sent straight to OpenRouter — never to this server. Handy for running multiple experiments or bypassing demo limits.
+      </p>
+    </section>
+  );
+}
+
 function NetlistTab(props) {
   const [loading, setLoading] = createSignal(false);
   const [err, setErr] = createSignal(null);
   const [fresh, setFresh] = createSignal(null); // just arrived, being filled in by the reader
+  const [usedModel, setUsedModel] = createSignal(null);
 
   const spice = createMemo(() =>
     buildSpiceFile(props.text, {
@@ -619,11 +694,24 @@ function NetlistTab(props) {
     })
   );
 
-  const getFinal = async () => {
+  const getFinal = async ({ forceByok = false } = {}) => {
+    const useByok = forceByok || byok.hasOpenrouterKey();
     setLoading(true);
     setErr(null);
+    setUsedModel(null);
     try {
-      const final = await api.getFinalNetlist(props.result.hash);
+      let final;
+      if (useByok) {
+        const res = await byok.readLabelsWithOpenRouter({
+          imageUrl: props.result.image_urls?.enum_img,
+          apiKey: byok.openrouterKey(),
+          model: byok.openrouterModel(),
+        });
+        final = await api.applyLabels(props.result.hash, res.labels);
+        setUsedModel(res.model);
+      } else {
+        final = await api.getFinalNetlist(props.result.hash);
+      }
       if (open && final.vlm_output?.length && props.result.parts?.length) setFresh(final);
       else showFinal(final);
     } catch (e) {
@@ -648,14 +736,16 @@ function NetlistTab(props) {
       <div class="grid2">
         <CodeBlock title="Initial netlist (no values yet)" text={props.result.netlist_valueless} />
         <Show
-          when={props.final}
+          when={props.final && !loading()}
           fallback={
             <div class="code empty-final">
               <div class="code-head"><span>Final netlist</span></div>
               <div class="final-cta">
                 <Show when={!loading()} fallback={<ValueReader result={props.result} values={fresh()?.vlm_output} onDone={() => showFinal(fresh())} />}>
                   <p class="muted">A vision model reads each value (like 10 Ω or 5 V) from the image.</p>
-                  <button class="btn primary" onClick={getFinal}>Get component values</button>
+                  <button class="btn primary" onClick={() => getFinal()}>
+                    {byok.hasOpenrouterKey() ? "Get component values (your key)" : "Get component values"}
+                  </button>
                 </Show>
                 <Show when={err()}><p class="note error">{err()}</p></Show>
               </div>
@@ -665,7 +755,11 @@ function NetlistTab(props) {
           <CodeBlock title="Final netlist" text={props.final.netlist_text} />
         </Show>
       </div>
-      <Show when={props.final}>
+      <Show when={props.final && !loading()}>
+        <Show when={usedModel()}>
+          <p class="note info">Read with your OpenRouter key ({usedModel()}). Shared cache wasn't modified.</p>
+        </Show>
+        <Show when={err()}><p class="note error">{err()}</p></Show>
         <For each={props.final.messages || []}>{(m) => <p class={`note ${m.level}`}>{m.text}</p>}</For>
         <div class="netlist-actions">
           <button class="btn secondary" onClick={props.goSim}>Simulate it</button>
@@ -677,6 +771,11 @@ function NetlistTab(props) {
           </Show>
         </div>
       </Show>
+      <OpenRouterBar
+        showRerun={!!props.final}
+        loading={loading()}
+        onRerun={() => getFinal({ forceByok: true })}
+      />
       <details class="card">
         <summary>Debug: vision model</summary>
         <props.Figure k="enum_img" />

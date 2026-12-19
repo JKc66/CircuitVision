@@ -68,7 +68,11 @@ def match_known_values(state, known):
 
 
 def run_final_netlist(state, labels=None):
-    time.sleep(3)
+    time.sleep(0.6 if labels is not None else 3)
+    if labels is not None:
+        lines = [f"X{l['id']} 1 0 {l['value'] or 'None'}" for l in labels] or ["V1 2 0 5"]
+        final = {"netlist_text": "\n".join(lines), "vlm_output": labels, "seconds": 0.6, "messages": []}
+        return final, state
     final = {"netlist_text": "V1 2 0 5\nR1 2 1 3\nR2 1 0 10\nI1 1 0 2",
              "vlm_output": [{"id": 1, "class": "voltage.dc", "value": "5"}],
              "seconds": 3.0, "messages": []}

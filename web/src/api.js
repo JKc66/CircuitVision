@@ -16,6 +16,7 @@ async function request(url, opts = {}) {
 }
 
 export const getExamples = () => request("/api/examples");
+export const getPromptConfig = () => request("/api/prompt");
 export const getJob = (id) => request(`/api/jobs/${id}`);
 export const getResult = (hash) => request(`/api/results/${hash}`);
 
@@ -33,6 +34,13 @@ export function analyzeExample(id) {
 
 export const getFinalNetlist = (hash) =>
   request(`/api/results/${hash}/final`, { method: "POST" });
+
+export const applyLabels = (hash, labels) =>
+  request(`/api/results/${hash}/apply-labels`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ labels }),
+  });
 
 export const simulate = (hash, netlist, frequency, edited) =>
   request(`/api/results/${hash}/simulate`, {
