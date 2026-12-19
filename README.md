@@ -81,9 +81,10 @@ The project was rebuilt this month. The details and how each fix was tested are 
 - **Crossing wires.** Two wires drawn across each other without a dot used to become one node. Now they are kept apart where YOLO finds the crossing: 7 of 7 test photos were wrong before and are right now. YOLO still misses some crossings. [How it works](#crossing-wires).
 - **Source direction from the pixels.** The + sign or arrow inside each source is read with image processing (226 of 254 readings right, none wrong), and so is a battery's longer plate (70 of 98, none wrong). The vision model is only the fallback. Sine-wave AC sources are recognised too. [How it works](#source-direction).
 - **See every step.** The *Pipeline* tab shows each stage for your own image: the EXIF data, YOLO boxes, the crop window, the SAM 2 mask, the node masks, every crossing and every source with its votes, and the netlist.
-- **CircuitJS1 and `.cir`.** The circuit opens in an interactive Falstad CircuitJS1 viewer, and you can download a standard SPICE file.
+- **CircuitJS1 and `.cir`.** The circuit opens in an interactive Falstad CircuitJS1 viewer, laid out like your drawing, and you can download a standard SPICE file. [How it works](#4-simulate).
 - **Better value reading.** Gemini 3.8 Flash through OpenRouter (or a Groq model) read 94% of values right on photos by 17 different writers. The examples use checked values and never call the model.
 - **Smaller fixes.** A wire no longer attaches to a part it doesn't touch, `1M` is written as `1Meg` (SPICE reads `M` as milli), and the phasor plot uses each phasor's real angle.
+- **Your own OpenRouter key.** Optional: values are then read from your browser with your key, outside the demo's quota. The key stays in your browser.
 - **Phones and light mode.** An *Open camera* button, a layout that fits phones, and a light theme.
 - **Nine examples**, including hand-drawn ones, a flipped source, a sideways source, a Wheatstone bridge and crossing wires.
 
@@ -170,6 +171,12 @@ When the pixels aren't sure, and always for diodes, the direction comes from the
 
 **ngspice** (through PySpice) solves the DC operating point, or AC phasors at one frequency. You can also download a standard `.cir` file, or open the circuit in an embedded **Falstad CircuitJS1**, with live scopes, sliders, schematic editing and KiCad/SPICE export.
 
+**The CircuitJS1 schematic looks like your drawing.** Each part goes where it sits in the photo. Parts drawn a little crooked are straightened, parts that share a wire are lined up, and bridges stay diagonal. Wires leave each part the way it points and join one straight rail. The result is checked against the netlist, and if anything would connect differently a generic layout is used instead.
+
+<p align="center">
+  <img width="100%" src="docs/images/circuitjs-layout-before-after.webp" alt="Three hand-drawn circuits: the photo, the generic ladder CircuitJS1 used to show, and the new schematic laid out like the drawing">
+</p>
+
 
 ## The demo
 
@@ -181,7 +188,7 @@ Try it at **[circuitvision.jawadk.me](https://circuitvision.jawadk.me)**: upload
 | *Pipeline* | Every stage for your image: EXIF, boxes, crop, wire mask, nodes, each crossing and each source's direction |
 | *Netlist* | The netlist without values, then **Get component values** for the final one, and a `.cir` download |
 | *Simulation* | DC or AC, chosen for you; the netlist can be edited first |
-| *CircuitJS1* | The circuit in Falstad CircuitJS1, to change values, add parts, attach scopes or export |
+| *CircuitJS1* | The circuit in Falstad CircuitJS1, laid out like the drawing, to change values, add parts, attach scopes or export |
 
 Every result has a share link, and a repeat or an example opens instantly from the cache.
 

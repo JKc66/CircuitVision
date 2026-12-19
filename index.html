@@ -137,6 +137,8 @@ figure { margin: 0; }
 @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
 .split img { border: 1px solid var(--border); }
+.layout-fig { margin: 16px 0 0; }
+.layout-fig img { width: 100%; height: auto; border: 1px solid var(--border); }
 @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
 .cap { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
 
@@ -225,7 +227,7 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 14px; margin
     <div class="hero">
       <p class="kicker">Senior Design Project · Electrical Engineering · Islamic University of Madinah · 2024–25</p>
       <h1>A photo of a circuit, <em>simulated.</em></h1>
-      <p class="lede">CircuitVision reads a photo or drawing of an electrical circuit, hand-drawn or printed. It finds every part, traces the wires, writes the SPICE netlist, solves it with ngspice and opens it in CircuitJS1 for you to change.</p>
+      <p class="lede">CircuitVision reads a photo or drawing of an electrical circuit, hand-drawn or printed. It finds every part, traces the wires, writes the SPICE netlist, solves it with ngspice and opens it in CircuitJS1, laid out like your drawing, for you to change.</p>
       <div class="ctas">
         <a class="btn primary" href="https://circuitvision.jawadk.me">Try the live demo →</a>
         <a class="btn" href="https://jawadk.me/work/circuitvision/">Read the case study</a>
@@ -322,6 +324,10 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 14px; margin
           <figcaption class="cap">Source directions in the Pipeline tab, with every vote shown.</figcaption>
         </figure>
       </div>
+      <figure class="layout-fig">
+        <img loading="lazy" src="docs/images/circuitjs-layout-before-after.webp" width="1440" height="1014" alt="Three hand-drawn circuits: the photo, the generic ladder CircuitJS1 used to show, and the new schematic laid out like the drawing">
+        <figcaption class="cap">The same pixel positions lay out the CircuitJS1 schematic like your drawing, with crooked parts straightened.</figcaption>
+      </figure>
     </div>
   </section>
 

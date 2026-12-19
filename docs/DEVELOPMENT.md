@@ -54,12 +54,15 @@ The demo runs one analysis at a time from a queue. Everything below is set by en
 | `CV_TORCH_THREADS` | `4` in `ecosystem.config.js` | CPU threads for torch; set to your core count |
 | `CV_IP_HEADER` | `cf-connecting-ip,x-forwarded-for` | Headers holding the visitor's IP, first match wins |
 | `CV_MAX_UPLOAD_MB` | `8` | Upload size limit |
+| `CV_MAX_IMAGE_PIXELS` | `25000000` | Largest image accepted, in pixels |
+| `CV_IP_UPLOAD_PER_HOUR` | `30` | Uploads per visitor per hour |
 | `CV_QUEUE_MAX` | `6` | Analyses waiting in the queue before new ones are turned away |
 | `CV_IP_ANALYZE_PER_HOUR` | `8` | New analyses per visitor per hour |
 | `CV_GLOBAL_ANALYZE_PER_HOUR` | `60` | New analyses on the whole demo per hour |
 | `CV_IP_NETLIST_PER_HOUR` | `8` | Value-reading (LLM) calls per visitor per hour |
 | `CV_GLOBAL_LLM_PER_DAY` | `150` | Value-reading calls on the whole demo per day |
 | `CV_IP_SIM_PER_HOUR` | `60` | Simulations per visitor per hour |
+| `CV_GLOBAL_SIM_PER_HOUR` | `300` | Simulations on the whole demo per hour |
 | `CV_WARM_EXAMPLES` | `1` | Analyse uncached examples at start-up |
 | `CV_MOCK` | unset | `1` serves canned results without models |
 
@@ -77,9 +80,10 @@ Cached results and examples don't count against the limits.
 | `GET /api/examples` | Example gallery with credits and whether each is cached |
 | `POST /api/analyze` | Form field `file` (image) or `example_id`. Returns `{cached, result}` or `{cached:false, job}` |
 | `GET /api/jobs/{id}` | Job status: queue position and ETA, current stage, per-stage times, result when done |
-| `GET /api/results/{hash}` | A cached result: netlists, components, timings, image URLs, and what was read at each crossing (`crossings`) and source (`directions`) |
+| `GET /api/results/{hash}` | A cached result: netlists, components, timings, image URLs, what was read at each crossing (`crossings`) and source (`directions`), and where each part and its wires sit (`layout`) |
 | `GET /api/results/{hash}/img/{name}.png` | Pipeline images (annotated detections, SAM 2 mask, node map…) |
 | `POST /api/results/{hash}/final` | Reads component values with the vision model and returns the final netlist (cached) |
+| `POST /api/results/{hash}/apply-labels` | Merges values read in the browser with the visitor's own key. Saved if the result has none yet (`saved`) |
 | `POST /api/results/{hash}/simulate` | JSON `{netlist, frequency, edited}`. DC operating point or AC analysis |
 
 ## How the server runs the pipeline
@@ -95,7 +99,7 @@ api/            FastAPI server, queue, cache, limits, Streamlit stand-in
   server.py       routes, rate limits, job queue, disk cache
   pipeline.py     runs src/ in the original app's step order
   st_shim.py      fake `streamlit` module that captures st.* output
-web/            Solid.js + Vite page (including `circuitjs.js` for CircuitJS1 XML & `.cir` export; `web/dist` is the built page)
+web/            Solid.js + Vite page (`circuitjs.js` writes the CircuitJS1 XML and `.cir`, `geometryLayout.js` lays the schematic out like the drawing; `web/dist` is the built page)
 src/            the CircuitVision pipeline (detection, SAM 2, nodes, netlist, SPICE)
   source_direction.py  reads the + sign, arrow or sine wave inside each source, and a battery's long plate
   direction_debug.py   pictures and votes of that reading, for the Pipeline tab

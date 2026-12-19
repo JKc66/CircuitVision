@@ -2,6 +2,26 @@
 
 What was fixed, how it works now and how it was checked. What still doesn't work is in [LIMITATIONS.md](LIMITATIONS.md).
 
+## 19 December 2026
+
+| Problem | Fix | Check |
+|---|---|---|
+| The CircuitJS1 schematic was a generic ladder that looked nothing like the drawing | Parts go where they sit in the photo, are straightened and lined up, and are joined by straight rails | 89 of 90 saved analyses get a drawing-like layout that connects exactly what the netlist connects; the other one falls back to the ladder |
+
+### The CircuitJS1 layout
+
+![Three hand-drawn circuits: the photo, the old generic ladder and the new layout](images/circuitjs-layout-before-after.webp)
+
+**How it works.** The pipeline already knows each part's box and where each wire touches it, and now sends both to the page (`layout`). `web/src/geometryLayout.js` then works in three steps:
+
+1. **Straighten.** A part within about 27° of level or upright becomes exactly so. Leads of one node that nearly line up are lined up. Steeper parts are real diagonals, as in a bridge, and meet at a shared corner.
+2. **Route.** Each node gets one straight rail, level or upright, and wires reach it by leaving the part in the direction it points. Where no single rail fits, a path search finds a way round.
+3. **Verify.** The finished drawing is read back: every part must sit on its own two nodes, and no wire may touch another node's. If not, the generic layout is used.
+
+**How fair the test is.** The 90 are the examples, earlier uploads and CGHD photos, and several are the same photo uploaded again. Unsupported parts with two wires stood in as resistors to give the router bigger circuits. The check proves the connections are right; how much it looks like the drawing was judged by eye on 36 of them.
+
+**What it can't do.** A part YOLO missed is missing here too. The distance from a part to the top or bottom rail is estimated, because the layout data holds where wires touch parts and not the whole wire.
+
 ## 14 December 2026
 
 | Problem | Fix | Check |

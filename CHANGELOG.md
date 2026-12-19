@@ -2,6 +2,21 @@
 
 Newest first. How each fix from December 2026 was tested is in [docs/FIXES.md](docs/FIXES.md). When a change makes old cached results wrong, `PIPELINE_VERSION` in `api/pipeline_common.py` goes up and every image is analysed again.
 
+## 19 December 2026
+
+**The CircuitJS1 schematic**
+- It is laid out like the drawing. Before, every circuit became a generic ladder built from the netlist alone. Crooked parts are straightened, parts on one wire line up, bridges stay diagonal, and wires run as straight rails. See [docs/FIXES.md](docs/FIXES.md#19-december-2026).
+- Results carry a `layout` field: each part's box and where its wires touch it. Older cached results get it when they are opened.
+
+**The app**
+- Use your own OpenRouter key to read values, from the *API key* button in the header. The key stays in your browser and the request goes straight to OpenRouter.
+- Values read with your own key are saved with the result if it has none yet, so its share link opens complete. Example values are never replaced.
+- A photo that was only re-saved or resized opens the existing result instead of running again. One changed digit counts as a new circuit.
+
+**The server**
+- Limits on uploads and simulations per hour and on image size, and rate-limit counters are cleaned up.
+- Cached runs of the examples from older pipeline versions are removed at start-up.
+
 ## 15 December 2026
 
 **Reading the drawing**
