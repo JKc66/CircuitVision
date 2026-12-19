@@ -9,11 +9,13 @@ import os
 import pickle
 import queue
 import re
+import shutil
 import threading
 import time
 import uuid
 from collections import deque, OrderedDict
 
+import numpy as np
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -160,6 +162,12 @@ class Cache:
         with open(tmp, "w") as f:
             json.dump(summary, f)
         os.replace(tmp, os.path.join(d, "summary.json"))
+        orig_png = images.get("original_image")
+        if orig_png:
+            try:
+                _index_fingerprint_bytes(h, orig_png)
+            except Exception:
+                log.exception("Could not index fingerprint for %s", h)
 
     def summary(self, h):
         with self.lock:
@@ -372,10 +380,123 @@ def image_hash(data: bytes) -> str:
 EXAMPLES = []
 
 
+# --- duplicate-image detection (catches re-encodes, resizes, stripped EXIF) ---
+fp_index = {}  # hash -> (aspect_ratio, 64x64 uint8 grayscale array)
+fp_lock = threading.Lock()
+fp_loaded = False
+
+
+def _image_fingerprint(img_rgb: np.ndarray):
+    im = Image.fromarray(img_rgb).convert("L")
+    w, h = im.size
+    ratio = w / max(1, h)
+    g64 = np.asarray(im.resize((64, 64), Image.Resampling.LANCZOS), dtype=np.uint8)
+    return (ratio, g64)
+
+
+def _index_fingerprint_bytes(h: str, img_bytes: bytes):
+    img = pipeline.decode_image(img_bytes)
+    fp = _image_fingerprint(img)
+    with fp_lock:
+        fp_index[h] = fp
+
+
+def _ensure_fp_index():
+    global fp_loaded
+    with fp_lock:
+        if fp_loaded:
+            return
+        fp_loaded = True
+    if not os.path.isdir(CACHE_DIR):
+        return
+    loaded = {}
+    for name in os.listdir(CACHE_DIR):
+        if not HASH_RE.match(name):
+            continue
+        p = os.path.join(CACHE_DIR, name, "original_image.png")
+        if not os.path.exists(p):
+            continue
+        try:
+            with Image.open(p) as im:
+                rgb = np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
+            loaded[name] = _image_fingerprint(rgb)
+        except Exception:
+            log.exception("Could not fingerprint cached image %s", name)
+    with fp_lock:
+        loaded.update(fp_index)
+        fp_index.clear()
+        fp_index.update(loaded)
+
+
+def find_duplicate_hash(img_rgb: np.ndarray) -> str | None:
+    """Returns an existing cached hash if img_rgb is visually identical (re-encode/resize)."""
+    _ensure_fp_index()
+    ratio, g64 = _image_fingerprint(img_rgb)
+    g64_f = g64.astype(np.float32)
+    with fp_lock:
+        items = list(fp_index.items())
+    best_h = None
+    best_mae = 999.0
+    for h, (r2, ref) in items:
+        if abs(ratio - r2) > 0.02:
+            continue
+        diff = np.abs(g64_f - ref.astype(np.float32))
+        mae = float(np.mean(diff))
+        if mae > 4.0:
+            continue
+        p99 = float(np.percentile(diff, 99))
+        if p99 > 15.0:
+            continue
+        # One changed digit barely moves the average but shows in a few cells (13+ levels);
+        # re-encoding and resizing never move a cell that far (9 at most in our tests).
+        if float(diff.max()) > 10.0:
+            continue
+        if mae < best_mae and cache.has(h):
+            best_mae = mae
+            best_h = h
+    return best_h
+
+
+def prune_stale_examples(examples_list):
+    """Removes old cached runs of built-in examples superseded by a new PIPELINE_VERSION."""
+    cur_hashes = {e["hash"] for e in examples_list}
+    ex_titles = {e["title"] for e in examples_list}
+    if not cur_hashes or not os.path.isdir(CACHE_DIR):
+        return 0
+    removed = 0
+    thumbs_dir = os.path.join(CACHE_DIR, "thumbs")
+    for name in os.listdir(CACHE_DIR):
+        if not HASH_RE.match(name) or name in cur_hashes:
+            continue
+        d = os.path.join(CACHE_DIR, name)
+        sf = os.path.join(d, "summary.json")
+        if not os.path.isdir(d) or not os.path.exists(sf):
+            continue
+        try:
+            with open(sf) as f:
+                label = json.load(f).get("label")
+        except (OSError, ValueError):
+            continue
+        if label not in ex_titles:
+            continue
+        try:
+            shutil.rmtree(d)
+            thumb = os.path.join(thumbs_dir, f"{name}.webp")
+            if os.path.exists(thumb):
+                os.remove(thumb)
+            removed += 1
+        except OSError:
+            log.exception("Could not remove stale example cache %s", name)
+    if removed:
+        log.info("Removed %d stale example cache dir(s)", removed)
+    return removed
+
+
 @app.on_event("startup")
 def startup():
     global EXAMPLES
     EXAMPLES = load_examples()
+    prune_stale_examples(EXAMPLES)
     threading.Thread(target=worker, daemon=True, name="pipeline-worker").start()
     threading.Thread(target=pipeline.load_analyzer, daemon=True, name="model-loader").start()
     if os.environ.get("CV_WARM_EXAMPLES", "1") == "1":
@@ -565,9 +686,13 @@ async def analyze(request: Request, file: UploadFile | None = File(None), exampl
         return {"cached": False, "job": job_payload(existing)}
 
     try:
-        pipeline.decode_image(data)  # reject anything that isn't an image
+        decoded_img = pipeline.decode_image(data)  # reject anything that isn't an image
     except Exception:
         raise HTTPException(415, "That file doesn't look like an image (try JPG or PNG).")
+
+    dup = find_duplicate_hash(decoded_img)
+    if dup:
+        return {"cached": True, "result": result_payload(dup)}
 
     if job_queue.qsize() >= QUEUE_MAX:
         raise HTTPException(503, "The demo is busy right now. Try again in a minute, or open an example.")
@@ -694,7 +819,7 @@ def _normalize_labels(items: list[LabelItem]) -> list[dict]:
 
 @app.post("/api/results/{h}/apply-labels")
 def apply_labels(h: str, body: ApplyLabelsRequest, request: Request):
-    """Merges client-read (BYOK) component labels into the netlist without modifying the shared cache."""
+    """Merges client-read (BYOK) component labels into the netlist and saves them to the shared cache if none exists yet."""
     if not HASH_RE.match(h):
         raise HTTPException(404)
     state = cache.state(h)
@@ -708,14 +833,25 @@ def apply_labels(h: str, body: ApplyLabelsRequest, request: Request):
     except HTTPException:
         limiter.undo(f"sim:{ip}")
         raise
+    lock = _acquire_final_lock(h)
     try:
-        final, _ = pipeline.run_final_netlist(state, labels=labels)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    except Exception:
-        log.exception("Applying BYOK labels failed")
-        raise HTTPException(500, "Could not apply those labels to the netlist.")
-    return final
+        s = cache.summary(h) or {}
+        is_example = any(e["hash"] == h for e in EXAMPLES)
+        state = cache.state(h) or state
+        try:
+            final, new_state = pipeline.run_final_netlist(state, labels=labels)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except Exception:
+            log.exception("Applying BYOK labels failed")
+            raise HTTPException(500, "Could not apply those labels to the netlist.")
+        saved = False
+        if final.get("vlm_output") and not s.get("final") and not is_example:
+            cache.save_final(h, final, new_state)
+            saved = True
+        return dict(final, saved=saved)
+    finally:
+        _release_final_lock(h, lock)
 
 
 class SimRequest(BaseModel):

@@ -685,7 +685,12 @@ function NetlistTab(props) {
       </div>
       <Show when={props.final && !loading()}>
         <Show when={usedModel()}>
-          <p class="note info">Read with your OpenRouter key ({usedModel()}). Shared cache wasn't modified.</p>
+          <p class="note info">
+            Read with your OpenRouter key ({usedModel()}).{" "}
+            {props.final?.saved === false
+              ? "Kept for this view without overwriting the existing cached result."
+              : "Saved to the shared cache so this link loads with values."}
+          </p>
         </Show>
         <Show when={err()}><p class="note error">{err()}</p></Show>
         <For each={props.final.messages || []}>{(m) => <p class={`note ${m.level}`}>{m.text}</p>}</For>
